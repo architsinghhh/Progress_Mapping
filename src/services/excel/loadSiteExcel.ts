@@ -3,8 +3,10 @@ import type { FloorComparison, ProgressItem, ScheduleStatus, Zone } from '@/enti
 import { buildFloorComparisons } from '@/shared/lib/floorProgress'
 import {
   mergePackagesIntoZones,
+  isVillaProgressAnalysisSheet,
   parseSheet1Packages,
   parseSiteWorkbook,
+  parseVillaProgressAnalysis,
   packageForZone,
   type ParsedPackage,
   type SiteWorkbookParseResult,
@@ -12,7 +14,7 @@ import {
 
 /** Project id → public workbook URL (Sheet2 zones + Sheet1 packages). */
 export const SITE_EXCEL_SOURCES: Record<string, string> = {
-  prj_sage_repose: '/Sage/Reports/Reports/The%20sage%20by%20repose.xlsx',
+  prj_sage_repose: '/Sage/Reports/Reports/The_Sage_by_Repose_Villa_Progress.xlsx',
 }
 
 export function excelSourceForProject(projectId: string | null | undefined): string | null {
@@ -112,6 +114,31 @@ function sheetRows(wb: XLSX.WorkBook, name: string): unknown[][] {
 export function parseWorkbookArrayBuffer(buf: ArrayBuffer): SiteWorkbookParseResult {
   // cellDates:false — keep Excel serials; SheetJS Date conversion shifts days in IST
   const wb = XLSX.read(buf, { type: 'array', cellDates: false })
+  if (!wb.SheetNames.length) throw new Error('Workbook has no sheets')
+
+  // New Villa Progress workbook: Analysis (+ optional Summary for as-of)
+  const analysisName = wb.SheetNames.find((n) => n.toLowerCase() === 'analysis')
+  if (analysisName) {
+    const analysisRows = sheetRows(wb, analysisName)
+    if (isVillaProgressAnalysisSheet(analysisRows)) {
+      const summaryName = wb.SheetNames.find((n) => n.toLowerCase() === 'summary')
+      let asOf: string | undefined
+      if (summaryName) {
+        const summary = sheetRows(wb, summaryName)
+        const line = summary.find((r) =>
+          cellHas(r, /drone|audit date|02-nov|nov-2026|aug-2026/i),
+        )
+        if (line) {
+          const text = line.map((c) => (c == null ? '' : String(c))).join(' ')
+          const m = text.match(/(\d{1,2}[-/ ][A-Za-z]{3}[-/ ]\d{2,4})/)
+          if (m) asOf = m[1]
+        }
+      }
+      return parseVillaProgressAnalysis(analysisRows, analysisName, asOf)
+    }
+  }
+
+  // Legacy Sheet2 villas + Sheet1 packages
   const sheet2Name =
     wb.SheetNames.find((n) => n.toLowerCase() === 'sheet2') ??
     wb.SheetNames[1] ??
@@ -127,18 +154,26 @@ export function parseWorkbookArrayBuffer(buf: ArrayBuffer): SiteWorkbookParseRes
   return result
 }
 
+function cellHas(row: unknown[], re: RegExp): boolean {
+  return row.some((c) => c != null && re.test(String(c)))
+}
+
 export async function loadSiteExcelFromUrl(url: string): Promise<SiteWorkbookParseResult> {
   const res = await fetch(url, { cache: 'no-store' })
   if (!res.ok) throw new Error(`Excel HTTP ${res.status}`)
   const buf = await res.arrayBuffer()
   const parsed = parseWorkbookArrayBuffer(buf)
-  if (!parsed.zones.length) throw new Error('No zones found in Excel (need a Zones row on Sheet2)')
+  if (!parsed.zones.length) {
+    throw new Error('No zones found in Excel (need Analysis villas or a Sheet2 Zones row)')
+  }
   return parsed
 }
 
 export async function loadSiteExcelFromFile(file: File): Promise<SiteWorkbookParseResult> {
   const buf = await file.arrayBuffer()
   const parsed = parseWorkbookArrayBuffer(buf)
-  if (!parsed.zones.length) throw new Error('No zones found in Excel (need a Zones row on Sheet2)')
+  if (!parsed.zones.length) {
+    throw new Error('No zones found in Excel (need Analysis villas or a Sheet2 Zones row)')
+  }
   return parsed
 }

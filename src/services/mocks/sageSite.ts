@@ -30,11 +30,11 @@ export const sageProject: Project = {
   scheduleStatus: 'behind',
   zoneCount: 0,
   lastSurveyDate: '2026-08-30',
-  headline: 'Zones from Excel · drop updated workbook under public/Sage',
-  remark: 'Sheet2 drives the home zone strip — reload after replacing the file',
+  headline: 'Zones from Excel · Villa Progress workbook under public/Sage',
+  remark: 'Analysis sheet drives the home zone strip — reload after replacing the file',
   coverTone: 'forest',
   hasSiteCapture: false,
-  excelSource: '/Sage/Reports/Reports/The%20sage%20by%20repose.xlsx',
+  excelSource: '/Sage/Reports/Reports/The_Sage_by_Repose_Villa_Progress.xlsx',
 }
 
 /** Fallback only if Excel fails to load — replaced at runtime from Sheet2. */

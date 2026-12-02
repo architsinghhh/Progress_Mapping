@@ -229,6 +229,133 @@ function numCell(v: unknown): number | null {
   return Number.isFinite(n) ? n : null
 }
 
+/** Detect Villa Progress workbook: Analysis sheet with Zone / Villa No / Schedule Status. */
+export function isVillaProgressAnalysisSheet(rows: unknown[][]): boolean {
+  const header = (rows[0] ?? []).map((c) => cellStr(c).toLowerCase())
+  const joined = header.join('|')
+  return (
+    header.includes('zone') &&
+    (joined.includes('villa no') || joined.includes('villa')) &&
+    (joined.includes('schedule status') || joined.includes('current progress'))
+  )
+}
+
+/**
+ * Parse The_Sage_by_Repose_Villa_Progress.xlsx style Analysis sheet.
+ * Columns: Zone, Villa No, Committed/Actual Start, Committed/Revised Completion,
+ * baseline %, current %, Schedule Status, Milestone, Remarks.
+ */
+export function parseVillaProgressAnalysis(
+  rows: unknown[][],
+  sheetName: string,
+  asOfHint?: string,
+): SiteWorkbookParseResult {
+  const grid = rows.map((r) => (Array.isArray(r) ? r : []))
+  const header = (grid[0] ?? []).map((c) => cellStr(c).toLowerCase().replace(/\s+/g, ' '))
+
+  const col = (...names: string[]) => {
+    for (const name of names) {
+      const i = header.findIndex((h) => h.includes(name))
+      if (i >= 0) return i
+    }
+    return -1
+  }
+
+  const zoneCol = col('zone')
+  const villaCol = col('villa no', 'villa')
+  const startCommittedCol = col('committed start')
+  const startActualCol = col('actual start')
+  const possCommittedCol = col('committed completion')
+  const possActualCol = col('revised completion')
+  const baselineCol = header.findIndex((h) => h.includes('progress on') || h.includes('30 aug'))
+  const currentCol = header.findIndex(
+    (h) => h.includes('current progress') || h.includes('02 nov') || h.includes('nov 26'),
+  )
+  const statusCol = col('schedule status')
+  const milestoneCol = col('milestone')
+  const remarkCol = col('status on', 'remarks')
+
+  const asOf =
+    asOfHint ??
+    header.find((h) => /current progress/i.test(h))?.replace(/.*?(\d{1,2}\s*\w+\s*\d{2,4}).*/, '$1') ??
+    undefined
+
+  const villas: ParsedVillaRow[] = []
+  for (let r = 1; r < grid.length; r++) {
+    const row = grid[r]
+    const section = zoneCol >= 0 ? cellStr(row[zoneCol]) : ''
+    const wing = villaCol >= 0 ? cellStr(row[villaCol]) : ''
+    if (!section || !wing) continue
+    if (/overall\s*site/i.test(section)) continue
+
+    const actualPct = toPct(currentCol >= 0 ? row[currentCol] : null) ?? 0
+    const baselinePct = toPct(baselineCol >= 0 ? row[baselineCol] : null)
+    const status =
+      (statusCol >= 0 ? cellStr(row[statusCol]) : '') ||
+      (actualPct === 0 ? 'Not Started' : 'In Progress')
+    const milestone = milestoneCol >= 0 ? cellStr(row[milestoneCol]) : ''
+    const remark = remarkCol >= 0 ? cellStr(row[remarkCol]) : ''
+    // Keep schedule status clean for badges; append milestone when useful.
+    const statusLabel = milestone ? `${status} · ${milestone}` : status
+
+    villas.push({
+      wing,
+      section,
+      actualPct,
+      committedPct: baselinePct,
+      status: statusLabel || remark,
+      startCommitted: startCommittedCol >= 0 ? dateCell(row[startCommittedCol]) : undefined,
+      startActual: startActualCol >= 0 ? dateCell(row[startActualCol]) : undefined,
+      possessionCommitted: possCommittedCol >= 0 ? dateCell(row[possCommittedCol]) : undefined,
+      possessionActual: possActualCol >= 0 ? dateCell(row[possActualCol]) : undefined,
+      actualTimeToDeliveryMonths: null,
+      timeToDeliveryMonths: null,
+      delayedPct:
+        baselinePct != null && actualPct < baselinePct ? baselinePct - actualPct : null,
+      delayMonths: null,
+    })
+  }
+
+  const bySection = new Map<string, ParsedVillaRow[]>()
+  for (const v of villas) {
+    const key = normKey(v.section)
+    const list = bySection.get(key) ?? []
+    list.push(v)
+    bySection.set(key, list)
+  }
+
+  const homeZoneNames = [...new Set(villas.map((v) => v.section))]
+  const zones: Zone[] = homeZoneNames.map((name, i) => {
+    const sectionRows = bySection.get(normKey(name)) ?? []
+    const pct = sectionRows.length
+      ? Math.round(sectionRows.reduce((s, v) => s + v.actualPct, 0) / sectionRows.length)
+      : 0
+    const delayed = sectionRows.filter((v) => /delay/i.test(v.status)).length
+    const lagging = sectionRows.filter(
+      (v) => v.committedPct != null && v.actualPct < v.committedPct - 5,
+    ).length
+    const notStarted = sectionRows.filter((v) => /not\s*started/i.test(v.status)).length
+    const status: ScheduleStatus =
+      delayed > 0 || lagging > 0 ? 'behind' : statusFromLabel('', pct)
+    const layout = layoutZone(i, homeZoneNames.length)
+    return {
+      id: slugId(name),
+      code: codeFromName(name, i),
+      name,
+      type: `Villas · ${sectionRows.length} plots`,
+      color: ZONE_COLORS[i % ZONE_COLORS.length],
+      overallProgress: pct,
+      scheduleStatus: status,
+      remark: `Excel · avg ${pct}% · ${delayed} delayed · ${notStarted} not started`,
+      floorsPlanned: 0,
+      floorsComplete: 0,
+      ...layout,
+    }
+  })
+
+  return { zones, villas, packages: [], asOf, sheetName }
+}
+
 /**
  * Parse a site status workbook (Sheet2-style):
  * - Villa blocks under section headers (e.g. "North Zone")

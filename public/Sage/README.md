@@ -4,7 +4,8 @@ Raw PM / CAD files for the Progress Mapping site `prj_sage_repose`.
 
 | File | Use in app |
 |------|------------|
-| `Reports/Reports/The sage by repose.xlsx` | **Home zones** — Sheet2 `Zones` row + North/South villa averages (loaded at runtime) |
+| `Reports/Reports/The_Sage_by_Repose_Villa_Progress.xlsx` | **Home zones** — Analysis sheet (North/South villas, schedule status) loaded at runtime |
+| `Reports/Reports/The sage by repose.xlsx` | Older Sheet2 workbook (still supported as fallback) |
 | `Reports/.../The Sage Villa stage wise Status  -.xlsx` | Older villa sheet (optional / codegen) |
 | `Reports/.../GANTT CHART THE SAGE BY REPOSE-27726.xlsx` | Infra packages → `sageGantt.ts` |
 | `Master plan_Villa Plotting.dwg` | Convert to DXF for Site Prep viewer |
@@ -13,14 +14,12 @@ Raw PM / CAD files for the Progress Mapping site `prj_sage_repose`.
 
 ## Excel → home zones (no hardcode)
 
-1. Keep `The sage by repose.xlsx` under `public/Sage/Reports/Reports/`.
-2. **Sheet2** must have:
-   - Villa blocks under **North Zone** / **South Zone** (Wings + Actual % + Status)
-   - A **Zones** row listing the home packages (e.g. North Zone, South Zone, Recreation Lounge, Club House, ROADS, Common Area Landscaping…)
+1. Keep `The_Sage_by_Repose_Villa_Progress.xlsx` under `public/Sage/Reports/Reports/`.
+2. **Analysis** sheet must have: Zone, Villa No, Current Progress, Schedule Status (Committed/Actual dates optional).
 3. Open **The Sage** — zones load from that file automatically.
 4. After PM updates the workbook, click **Reload** on the zone strip (or **Import** another `.xlsx`).
 
-URL: `/Sage/Reports/Reports/The%20sage%20by%20repose.xlsx`  
+URL: `/Sage/Reports/Reports/The_Sage_by_Repose_Villa_Progress.xlsx`  
 Other projects: set `project.excelSource` (or add to `SITE_EXCEL_SOURCES`).
 
 ## Master plan (DXF)
