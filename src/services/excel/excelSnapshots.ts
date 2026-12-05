@@ -24,7 +24,7 @@ export function buildStatusSnapshotMissions(opts: {
 
   missions.push({
     id: 'xl_snap_current',
-    date: looseDateToIso(current) ?? new Date().toISOString().slice(0, 10),
+    date: (current ? looseDateToIso(current) : undefined) ?? new Date().toISOString().slice(0, 10),
     label: current ? `Status · ${current}` : 'Status · latest workbook',
     dayOffset: missions.length,
     notes: 'Latest Analysis sheet progress — scrub compares status checkpoints.',

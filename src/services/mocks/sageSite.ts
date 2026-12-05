@@ -327,7 +327,7 @@ export const sageBundle = {
   forecasts: sageForecasts,
   volumes: sageVolumes,
   getProgress: sageProgress,
-  getFloors: (zoneId) => {
+  getFloors: (zoneId: string) => {
     const z = sageZones.find((x) => x.id === zoneId)
     return z ? buildFloorComparisons(z) : []
   },

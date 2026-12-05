@@ -635,7 +635,6 @@ export function SitePlan3DZoneView({
   onMapClick,
   pickMode = false,
   active = true,
-  compact = false,
 }: SitePlan3DZoneViewProps) {
   const useWorldZones = worldZones !== undefined
   const hostRef = useRef<HTMLDivElement>(null)
