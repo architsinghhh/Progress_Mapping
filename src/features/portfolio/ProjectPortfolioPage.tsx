@@ -9,8 +9,10 @@ import {
   CalendarDays,
   Layers,
   FolderKanban,
+  LogOut,
 } from 'lucide-react'
 import { useAppStore } from '@/store/appStore'
+import { useAuth } from '@/features/auth/AuthContext'
 import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
 import { AppBrandFooter } from '@/shared/ui/AppBrandFooter'
 import { formatDate, cn, statusLabel, statusColor } from '@/shared/lib/utils'
@@ -157,6 +159,7 @@ function ProjectCard({
 
 export function ProjectPortfolioPage() {
   const navigate = useNavigate()
+  const { user, bypass, logout } = useAuth()
   const { builderId } = useParams<{ builderId?: string }>()
   const builders = useAppStore((s) => s.builders)
   const projects = useAppStore((s) => s.projects)
@@ -216,6 +219,22 @@ export function ProjectPortfolioPage() {
           </div>
 
           <div className="portfolio-hero__stats">
+            {user && !bypass ? (
+              <button
+                type="button"
+                className="portfolio-stat"
+                onClick={() => {
+                  void logout().then(() => navigate('/login'))
+                }}
+                title={user.email}
+              >
+                <LogOut className="size-4 opacity-70" />
+                <div>
+                  <strong className="truncate">{user.username}</strong>
+                  <span>Sign out</span>
+                </div>
+              </button>
+            ) : null}
             {showBuilders ? (
               <div className="portfolio-stat">
                 <Building2 className="size-4 opacity-70" />

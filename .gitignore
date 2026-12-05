@@ -26,7 +26,9 @@ dist-ssr
 # Local secrets + Drive model disk cache
 .env
 .env.*.local
+.dev.vars
 .drive-cache/
+.wrangler/
 
 # Oversized binaries (GitHub / Cloudflare Pages ~25 MiB) + editor backups
 **/*_190mb.glb

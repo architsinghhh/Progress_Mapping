@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronDown, FileText, LayoutGrid, Crosshair } from 'lucide-react'
+import { ChevronDown, FileText, LayoutGrid, Crosshair, LogOut } from 'lucide-react'
 import { useAppStore } from '@/store/appStore'
 import { formatDate, formatMonthYear, cn } from '@/shared/lib/utils'
 import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
 import { StatusBadge } from '@/shared/ui/StatusBadge'
 import { WorkspaceNav } from '@/features/dashboard/WorkspaceNav'
 import { TimelapseBar } from '@/features/timelapse/TimelapseBar'
+import { useAuth } from '@/features/auth/AuthContext'
 
 export function AppHeader() {
   const navigate = useNavigate()
+  const { user, bypass, logout } = useAuth()
   const project = useAppStore((s) => s.project)
   const projects = useAppStore((s) => s.projects)
   const missions = useAppStore((s) => s.missions)
@@ -182,6 +184,20 @@ export function AppHeader() {
                   <Crosshair className="size-3.5 opacity-70" />
                   {mission.label} · {formatMonthYear(mission.date)}
                 </div>
+              ) : null}
+
+              {user && !bypass ? (
+                <button
+                  type="button"
+                  className="layer-chip inline-flex items-center gap-1.5"
+                  title={user.email}
+                  onClick={() => {
+                    void logout().then(() => navigate('/login'))
+                  }}
+                >
+                  <LogOut className="size-3.5" />
+                  <span className="hidden sm:inline">{user.username}</span>
+                </button>
               ) : null}
             </div>
           </div>

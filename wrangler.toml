@@ -1,7 +1,16 @@
-# Cloudflare Workers + static assets (Vite → dist)
+# Cloudflare Workers + static assets (Vite → dist) + /api/auth
 name = "progress-mapping"
+main = "worker/index.ts"
 compatibility_date = "2026-12-05"
+compatibility_flags = ["nodejs_compat"]
 
 [assets]
 directory = "./dist"
+binding = "ASSETS"
 not_found_handling = "single-page-application"
+
+# Secrets (set in dashboard or via wrangler secret put):
+#   MONGODB_URI
+#   JWT_SECRET
+# Optional var:
+#   ALLOW_PUBLIC_REGISTER = "true"  # allow more than the first account

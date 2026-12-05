@@ -1572,6 +1572,67 @@ body {
   color: #0f172a;
 }
 
+/* ── Auth ──────────────────────────────────────────────────────────────────── */
+
+.auth-card {
+  border-radius: 1.25rem;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 18px 50px rgba(15, 23, 42, 0.12);
+  padding: 1.5rem;
+  backdrop-filter: blur(10px);
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.auth-field input {
+  border-radius: 0.75rem;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  padding: 0.7rem 0.85rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  color: #0f172a;
+}
+
+.auth-field input:focus {
+  outline: 2px solid #38bdf8;
+  outline-offset: 1px;
+  border-color: #7dd3fc;
+}
+
+.auth-submit {
+  margin-top: 0.35rem;
+  border: 0;
+  border-radius: 0.85rem;
+  background: #0f172a;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 700;
+  padding: 0.8rem 1rem;
+  cursor: pointer;
+}
+
+.auth-submit:hover:not(:disabled) {
+  background: #1e293b;
+}
+
+.auth-submit:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
 /* ── Branding logo ─────────────────────────────────────────────────────────── */
 
 .ajnhawk-logo {

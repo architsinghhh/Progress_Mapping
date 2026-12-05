@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local `npm run dev:worker`
+MONGODB_URI=mongodb+srv://USER:PASSWORD@CLUSTER.mongodb.net/?retryWrites=true&w=majority
+JWT_SECRET=change-me-to-a-long-random-string
+# ALLOW_PUBLIC_REGISTER=true
