@@ -67,17 +67,18 @@ export type LocalGlbAsset = {
 /** Local static GLBs per project (not the Greenfield Drive stage pipeline). */
 export function localGlbAssetsForProject(projectId: string | undefined): LocalGlbAsset[] {
   if (projectId === 'prj_sage_repose') {
+    // Default open = November (cleaner mesh); December available as a switch.
     return [
-      {
-        id: 'sage_site_2026_12_01',
-        label: 'Site 3D · 01 Dec 2026',
-        url: SAGE_SITE_GLB,
-        notes: 'Projects / Suryam / The Sage / models',
-      },
       {
         id: 'sage_site_2026_11_02',
         label: 'Site 3D · 02 Nov 2026',
         url: SAGE_SITE_GLB_PRIOR,
+        notes: 'Projects / Suryam / The Sage / models',
+      },
+      {
+        id: 'sage_site_2026_12_01',
+        label: 'Site 3D · 01 Dec 2026',
+        url: SAGE_SITE_GLB,
         notes: 'Projects / Suryam / The Sage / models',
       },
     ]

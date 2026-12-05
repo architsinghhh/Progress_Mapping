@@ -136,10 +136,12 @@ export function OrthoZoneMap({
       }
       img.onerror = () => {
         if (!alive) return
-        setError('Failed to load survey ortho')
+        const short = imageSrc.length > 72 ? `…${imageSrc.slice(-72)}` : imageSrc
+        setError(`Failed to load survey ortho (${short})`)
         setLoading(false)
       }
-      img.src = imageSrc
+      // Avoid stale cached 404s after asset deploys
+      img.src = imageSrc.includes('?') ? imageSrc : `${imageSrc}?v=1`
       return () => {
         alive = false
       }

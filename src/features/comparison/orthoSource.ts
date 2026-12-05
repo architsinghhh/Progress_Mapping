@@ -17,7 +17,8 @@ export type SurveyOrtho = {
 const ORTHO_FILES: Record<string, string[]> = {
   prj_sage_repose: [
     '02-11-2026_TBSR_Clipped_Orthomosaic_withoutbackground.png',
-    '01-12-2026_TBSR_clipped ortho_withoutbackground.png',
+    // Prefer underscore name (no space) for reliable CDN/fetch in Mark zones
+    '01-12-2026_TBSR_clipped_ortho_withoutbackground.png',
   ],
   prj_by_the_waters: ['02-11-2026_By_The _waters_orthomosaic_Deceimeted.jpg'],
 }
@@ -65,6 +66,11 @@ export function surveyOrthosForProject(projectId: string | undefined | null): Su
 
 export function hasSurveyOrthos(projectId: string | undefined | null): boolean {
   return surveyOrthosForProject(projectId).length > 0
+}
+
+/** Latest survey ortho URL — stable for Mark zones (ignore timeline scrub). */
+export function latestOrthoUrl(projectId: string | undefined | null): string | null {
+  return orthoUrlForMissionDate(projectId, undefined)
 }
 
 /**

@@ -16,6 +16,7 @@ import { MockSitePlanMap } from '@/features/site-plan/MockSitePlanMap'
 import { localGlbAssetsForProject } from '@/features/model3d/modelSource'
 import {
   hasSurveyOrthos,
+  latestOrthoUrl,
   orthoUrlForMissionDate,
 } from '@/features/comparison/orthoSource'
 import { modelStageForMission } from '@/entities/constructionStages'
@@ -708,11 +709,11 @@ export function SitePlanPanel() {
           imageSrc={surveyOrthoSrc}
         />
       )}
-      {villaMode && surveyOrthoSrc ? (
+      {villaMode && (latestOrthoUrl(project?.id) ?? surveyOrthoSrc) ? (
         <VillaTraceEditor
           open={villaTraceOpen}
           onClose={() => setVillaTraceOpen(false)}
-          imageSrc={surveyOrthoSrc}
+          imageSrc={(latestOrthoUrl(project?.id) ?? surveyOrthoSrc)!}
           orthoRef="01-12-2026_TBSR_clipped ortho_withoutbackground.png"
           modelUrl={siteGlb?.url ?? null}
           modelRef={siteGlb?.id}
