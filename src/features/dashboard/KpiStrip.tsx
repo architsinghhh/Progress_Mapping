@@ -5,7 +5,6 @@ import { useAppStore } from '@/store/appStore'
 import { missionFactor, scaleZoneForMission } from '@/shared/lib/missionScale'
 import { cn } from '@/shared/lib/utils'
 import {
-  isBaselineExcelSnapshot,
   isExcelStatusSnapshotMission,
   zonesForExcelSnapshot,
 } from '@/services/excel/excelSnapshots'
@@ -27,13 +26,17 @@ export function KpiStrip() {
   const [openPanel, setOpenPanel] = useState<OpenPanel>(null)
 
   const factor = missionFactor(activeMissionIndex, missions.length)
-  const baselineSnap = zonesFromExcel && isBaselineExcelSnapshot(missions, activeMissionIndex)
+  const mission = missions[activeMissionIndex]
+  const excelSnapDate =
+    zonesFromExcel && isExcelStatusSnapshotMission(mission) ? mission.date : null
   const scaled = useMemo(() => {
     if (zonesFromExcel) {
-      return zonesForExcelSnapshot(zones, excelVillas, baselineSnap)
+      return excelSnapDate
+        ? zonesForExcelSnapshot(zones, excelVillas, excelSnapDate)
+        : zones
     }
     return zones.map((z) => scaleZoneForMission(z, factor))
-  }, [zones, factor, zonesFromExcel, excelVillas, baselineSnap])
+  }, [zones, factor, zonesFromExcel, excelVillas, excelSnapDate])
   const avg = scaled.length
     ? Math.round(scaled.reduce((s, z) => s + z.overallProgress, 0) / scaled.length)
     : 0
@@ -46,7 +49,6 @@ export function KpiStrip() {
   const varianceDays = whatIfActive
     ? Math.max(0, Math.max(criticalSlip, peakSlip) - 3)
     : Math.max(criticalSlip, peakSlip)
-  const mission = missions[activeMissionIndex]
   const totalAcres = project?.totalAreaAcres ?? 0
   const displayBehind = whatIfActive ? Math.max(0, behind - 1) : behind
   const displayAvg = whatIfActive ? Math.min(100, avg + 4) : avg
@@ -70,7 +72,7 @@ export function KpiStrip() {
               {whatIfActive
                 ? 'What-if +4 pts'
                 : statusSnap
-                  ? mission?.label ?? 'Status snapshot'
+                  ? mission?.label ?? 'Timeline'
                   : `Survey day ${mission?.dayOffset ?? 0}`}
             </span>
           </span>

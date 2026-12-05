@@ -71,7 +71,7 @@ const byTheWatersMissions: SurveyMission[] = [
   {
     id: 'btw_m0',
     date: '2026-11-02',
-    label: 'Status · 02 Nov 2026',
+    label: '02 Nov 2026',
     dayOffset: 0,
     notes: 'Villa remark sheet snapshot — status checkpoint, not a drone survey.',
     layers: [],

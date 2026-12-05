@@ -4,8 +4,9 @@ Assets for `prj_sage_repose` (Suryam Developers · Ahmedabad).
 
 | Folder | File | Wired as |
 |--------|------|----------|
-| `analysis/` | `The_Sage_by_Repose_Villa_Progress.xlsx` | Home zones + Floor-wise (Analysis sheet) |
-| `analysis/` | `The sage by repose.xlsx` | Legacy Sheet2 workbook (fallback / archive) |
+| `analysis/` | `01-12-2026_The_Sage_by_Repose_Villa_Progress_Updated.xlsx` | Home zones + Floor-wise (Villa Analysis · phases / remarks / status) |
+| `analysis/` | `The_Sage_by_Repose_Villa_Progress.xlsx` | Prior Analysis workbook (archive) |
+| `analysis/` | `The sage by repose.xlsx` | Legacy Sheet2 workbook (archive) |
 | `models/` | `01-12-2026_Model_TSBR_compressed.glb` | Site 3D (wired) |
 | `models/` | `01-12-2026_The_sage_3d_model_190mb.glb` | On disk only — not shown in app |
 | `models/` | `clubhouse 3D.skp` | Optional SketchUp asset |

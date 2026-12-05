@@ -146,6 +146,7 @@ function applyParsedExcel(project: Project, parsed: SiteWorkbookParseResult) {
     buildStatusSnapshotMissions({
       baselineAsOf: parsed.baselineAsOf,
       asOf: parsed.asOf,
+      progressAsOfs: parsed.progressAsOfs,
     }),
     project.id,
   )

@@ -52,7 +52,7 @@ export function projectAssetUrl(
 export const SAGE_ANALYSIS_XLSX = projectAssetUrl(
   'prj_sage_repose',
   'analysis',
-  'The_Sage_by_Repose_Villa_Progress.xlsx',
+  '01-12-2026_The_Sage_by_Repose_Villa_Progress_Updated.xlsx',
 )!
 
 export const SAGE_MASTER_DXF = projectAssetUrl(
@@ -61,11 +61,18 @@ export const SAGE_MASTER_DXF = projectAssetUrl(
   'Master plan_Villa Plotting.dxf',
 )!
 
-/** Sage site GLB — 01 Dec 2026 compressed (~17 MB). */
+/** Sage site GLB — 01 Dec 2026 compressed (~17 MB). Default / Home 3D. */
 export const SAGE_SITE_GLB = projectAssetUrl(
   'prj_sage_repose',
   'models',
   '01-12-2026_Model_TSBR_compressed.glb',
+)!
+
+/** Earlier Sage site GLB (kept for Periodic Monitoring stage list). */
+export const SAGE_SITE_GLB_PRIOR = projectAssetUrl(
+  'prj_sage_repose',
+  'models',
+  'The_Sage_Final.glb',
 )!
 
 export const SAGE_CLUBHOUSE_SKP = projectAssetUrl(

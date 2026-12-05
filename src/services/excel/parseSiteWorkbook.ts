@@ -11,13 +11,29 @@ const ZONE_COLORS = [
   '#0891b2',
 ]
 
+export type VillaProgressPoint = {
+  /** ISO YYYY-MM-DD */
+  iso: string
+  /** Display label e.g. 01 Dec 2026 */
+  label: string
+  pct: number
+}
+
 export type ParsedVillaRow = {
   wing: string
   section: string
   actualPct: number
-  /** Committed overall % when present */
+  /** Earliest / baseline progress % when present (e.g. 30 Aug column) */
   committedPct: number | null
   status: string
+  /** Milestone stage from workbook */
+  milestone?: string
+  /** Free-text remarks column */
+  remark?: string
+  /** Narrative status columns keyed by date label (+ ISO when parseable) */
+  statusNotes?: { label: string; iso?: string; text: string }[]
+  /** Actual progress % at each workbook checkpoint (oldest → newest) */
+  progressHistory?: VillaProgressPoint[]
   startCommitted?: string
   startActual?: string
   possessionCommitted?: string
@@ -60,6 +76,8 @@ export type SiteWorkbookParseResult = {
   asOf?: string
   /** Prior progress column as-of when present (status snapshot) */
   baselineAsOf?: string
+  /** All Actual Progress column dates (oldest → newest), for timeline scrub */
+  progressAsOfs?: string[]
   sheetName: string
 }
 
@@ -232,14 +250,16 @@ function numCell(v: unknown): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-/** Detect Villa Progress workbook: Analysis sheet with Zone / Villa No / Schedule Status. */
+/** Detect Villa Progress workbook: Zone / Villa No / Schedule Status (+ progress columns). */
 export function isVillaProgressAnalysisSheet(rows: unknown[][]): boolean {
   const header = (rows[0] ?? []).map((c) => cellStr(c).toLowerCase())
   const joined = header.join('|')
   return (
     header.includes('zone') &&
     (joined.includes('villa no') || joined.includes('villa')) &&
-    (joined.includes('schedule status') || joined.includes('current progress'))
+    (joined.includes('schedule status') ||
+      joined.includes('current progress') ||
+      joined.includes('actual progress'))
   )
 }
 
@@ -407,9 +427,8 @@ export function parseByTheWatersVillaSheet(
 }
 
 /**
- * Parse The_Sage_by_Repose_Villa_Progress.xlsx style Analysis sheet.
- * Columns: Zone, Villa No, Committed/Actual Start, Committed/Revised Completion,
- * baseline %, current %, Schedule Status, Milestone, Remarks.
+ * Parse Sage Villa Progress Analysis sheet (Zone / Villa / dates / milestone / remarks).
+ * Supports multiple "Actual Progress …" columns → timeline checkpoints.
  */
 export function parseVillaProgressAnalysis(
   rows: unknown[][],
@@ -417,7 +436,8 @@ export function parseVillaProgressAnalysis(
   asOfHint?: string,
 ): SiteWorkbookParseResult {
   const grid = rows.map((r) => (Array.isArray(r) ? r : []))
-  const header = (grid[0] ?? []).map((c) => cellStr(c).toLowerCase().replace(/\s+/g, ' '))
+  const headerRaw = (grid[0] ?? []).map((c) => cellStr(c))
+  const header = headerRaw.map((c) => c.toLowerCase().replace(/\s+/g, ' '))
 
   const col = (...names: string[]) => {
     for (const name of names) {
@@ -431,23 +451,42 @@ export function parseVillaProgressAnalysis(
   const villaCol = col('villa no', 'villa')
   const startCommittedCol = col('committed start')
   const startActualCol = col('actual start')
-  const possCommittedCol = col('committed completion')
-  const possActualCol = col('revised completion')
-  const baselineCol = header.findIndex((h) => h.includes('progress on') || h.includes('30 aug'))
-  const currentCol = header.findIndex(
-    (h) => h.includes('current progress') || h.includes('02 nov') || h.includes('nov 26'),
+  // Prefer exact "committed completion" over "committed completion on …"
+  const possCommittedCol = header.findIndex(
+    (h) => h.includes('committed completion') && !h.includes(' on '),
   )
+  const possActualCol = col('revised completion')
+  const deliveryMonthsCol = col('actual time to delivery', 'time to delivery')
   const statusCol = col('schedule status')
   const milestoneCol = col('milestone')
-  const remarkCol = col('status on', 'remarks')
+  const remarksCol = header.findIndex((h) => h === 'remarks' || h.endsWith(' remarks'))
 
-  const baselineHeader = baselineCol >= 0 ? header[baselineCol] : ''
-  const currentHeader = currentCol >= 0 ? header[currentCol] : ''
-  const baselineAsOf = extractLooseDateLabel(baselineHeader)
+  const progressCols: { col: number; label: string; iso: string }[] = []
+  header.forEach((h, i) => {
+    if (!h.includes('actual progress')) return
+    const label = extractLooseDateLabel(h) ?? extractLooseDateLabel(headerRaw[i] ?? '')
+    if (!label) return
+    const iso = looseHeaderDateToIso(label)
+    if (!iso) return
+    progressCols.push({ col: i, label, iso })
+  })
+  progressCols.sort((a, b) => a.iso.localeCompare(b.iso))
+
+  const statusNoteCols: { col: number; label: string; iso?: string }[] = []
+  header.forEach((h, i) => {
+    if (!h.startsWith('status on')) return
+    const label = extractLooseDateLabel(h) ?? extractLooseDateLabel(headerRaw[i] ?? '') ?? h
+    statusNoteCols.push({ col: i, label, iso: looseHeaderDateToIso(label) })
+  })
+
+  const baselineAsOf = progressCols[0]?.label
   const asOf =
     asOfHint ??
-    extractLooseDateLabel(currentHeader) ??
+    progressCols[progressCols.length - 1]?.label ??
     undefined
+  const progressAsOfs = progressCols.map((p) => p.label)
+  const latestProgressCol = progressCols[progressCols.length - 1]
+  const earliestProgressCol = progressCols[0]
 
   const villas: ParsedVillaRow[] = []
   for (let r = 1; r < grid.length; r++) {
@@ -457,30 +496,65 @@ export function parseVillaProgressAnalysis(
     if (!section || !wing) continue
     if (/overall\s*site/i.test(section)) continue
 
-    const actualPct = toPct(currentCol >= 0 ? row[currentCol] : null) ?? 0
-    const baselinePct = toPct(baselineCol >= 0 ? row[baselineCol] : null)
-    const status =
+    const progressHistory: VillaProgressPoint[] = progressCols.map((p) => ({
+      iso: p.iso,
+      label: p.label,
+      pct: toPct(row[p.col]) ?? 0,
+    }))
+
+    const actualPct =
+      (latestProgressCol ? toPct(row[latestProgressCol.col]) : null) ??
+      progressHistory[progressHistory.length - 1]?.pct ??
+      0
+    const baselinePct =
+      earliestProgressCol != null ? toPct(row[earliestProgressCol.col]) : null
+
+    const scheduleStatus =
       (statusCol >= 0 ? cellStr(row[statusCol]) : '') ||
-      (actualPct === 0 ? 'Not Started' : 'In Progress')
+      (actualPct === 0 ? 'Not Started' : actualPct >= 95 ? 'Completed' : 'In Progress')
     const milestone = milestoneCol >= 0 ? cellStr(row[milestoneCol]) : ''
-    const remark = remarkCol >= 0 ? cellStr(row[remarkCol]) : ''
-    // Keep schedule status clean for badges; append milestone when useful.
-    const statusLabel = milestone ? `${status} · ${milestone}` : status
+    const remark = remarksCol >= 0 ? cellStr(row[remarksCol]) : ''
+    const statusNotes = statusNoteCols
+      .map((s) => {
+        // Align typo years (e.g. "02 Nov 2025") to a same month-day progress column when present
+        let iso = s.iso
+        if (iso && progressCols.length) {
+          const md = iso.slice(5)
+          const matchProg = progressCols.find((p) => p.iso.slice(5) === md)
+          if (matchProg) iso = matchProg.iso
+        }
+        return { label: s.label, iso, text: cellStr(row[s.col]) }
+      })
+      .filter((s) => s.text)
+
+    const deliveryMonths =
+      deliveryMonthsCol >= 0
+        ? (() => {
+            const raw = row[deliveryMonthsCol]
+            if (typeof raw === 'number' && Number.isFinite(raw)) return Math.round(raw * 100) / 100
+            const n = Number(String(raw ?? '').replace(/[^\d.-]/g, ''))
+            return Number.isFinite(n) ? n : null
+          })()
+        : null
+    const statusLabel = milestone ? `${scheduleStatus} · ${milestone}` : scheduleStatus
 
     villas.push({
       wing,
       section,
       actualPct,
       committedPct: baselinePct,
-      status: statusLabel || remark,
+      status: statusLabel,
+      milestone: milestone || undefined,
+      remark: remark || statusNotes[statusNotes.length - 1]?.text || undefined,
+      statusNotes: statusNotes.length ? statusNotes : undefined,
+      progressHistory: progressHistory.length ? progressHistory : undefined,
       startCommitted: startCommittedCol >= 0 ? dateCell(row[startCommittedCol]) : undefined,
       startActual: startActualCol >= 0 ? dateCell(row[startActualCol]) : undefined,
       possessionCommitted: possCommittedCol >= 0 ? dateCell(row[possCommittedCol]) : undefined,
       possessionActual: possActualCol >= 0 ? dateCell(row[possActualCol]) : undefined,
-      actualTimeToDeliveryMonths: null,
+      actualTimeToDeliveryMonths: deliveryMonths,
       timeToDeliveryMonths: null,
-      delayedPct:
-        baselinePct != null && actualPct < baselinePct ? baselinePct - actualPct : null,
+      delayedPct: /delay/i.test(scheduleStatus) ? Math.max(0, 100 - actualPct) : null,
       delayMonths: null,
     })
   }
@@ -500,12 +574,12 @@ export function parseVillaProgressAnalysis(
       ? Math.round(sectionRows.reduce((s, v) => s + v.actualPct, 0) / sectionRows.length)
       : 0
     const delayed = sectionRows.filter((v) => /delay/i.test(v.status)).length
-    const lagging = sectionRows.filter(
-      (v) => v.committedPct != null && v.actualPct < v.committedPct - 5,
+    const completed = sectionRows.filter(
+      (v) => /complete/i.test(v.status) || v.actualPct >= 95,
     ).length
     const notStarted = sectionRows.filter((v) => /not\s*started/i.test(v.status)).length
     const status: ScheduleStatus =
-      delayed > 0 || lagging > 0 ? 'behind' : statusFromLabel('', pct)
+      delayed > 0 ? 'behind' : statusFromLabel('', pct)
     const layout = layoutZone(i, homeZoneNames.length)
     return {
       id: slugId(name),
@@ -515,14 +589,41 @@ export function parseVillaProgressAnalysis(
       color: ZONE_COLORS[i % ZONE_COLORS.length],
       overallProgress: pct,
       scheduleStatus: status,
-      remark: `Excel · avg ${pct}% · ${delayed} delayed · ${notStarted} not started`,
+      remark: `Excel · avg ${pct}% · ${completed} complete · ${delayed} delayed · ${notStarted} not started`,
       floorsPlanned: 0,
       floorsComplete: 0,
       ...layout,
     }
   })
 
-  return { zones, villas, packages: [], asOf, baselineAsOf, sheetName }
+  return {
+    zones,
+    villas,
+    packages: [],
+    asOf,
+    baselineAsOf,
+    progressAsOfs,
+    sheetName,
+  }
+}
+
+function looseHeaderDateToIso(label: string): string | undefined {
+  const m = label.trim().match(/(\d{1,2})[-\s/]*([A-Za-z]{3,9})[-\s/]*(\d{2,4})/)
+  if (!m) {
+    if (/^\d{4}-\d{2}-\d{2}/.test(label)) return label.slice(0, 10)
+    return undefined
+  }
+  const months: Record<string, number> = {
+    jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3,
+    apr: 4, april: 4, may: 5, jun: 6, june: 6, jul: 7, july: 7,
+    aug: 8, august: 8, sep: 9, sept: 9, september: 9,
+    oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12,
+  }
+  const mo = months[m[2].toLowerCase()]
+  if (!mo) return undefined
+  let y = Number(m[3])
+  if (y < 100) y += 2000
+  return `${y}-${String(mo).padStart(2, '0')}-${String(Number(m[1])).padStart(2, '0')}`
 }
 
 /** Pull a human date fragment from a column title like "Current Progress 02 Nov 26". */

@@ -131,7 +131,7 @@ const sageMissions: SurveyMission[] = [
   {
     id: 'sg_m3',
     date: '2026-06-22',
-    label: 'Status sheet · 22 Jun 2026',
+    label: '22 Jun 2026',
     dayOffset: 540,
     notes: 'Villa progress report snapshot from site Excel.',
     layers: ['ortho', 'dem', 'contours'],
@@ -144,7 +144,7 @@ const sageMissions: SurveyMission[] = [
   {
     id: 'sg_m4',
     date: '2026-08-30',
-    label: 'Status sheet · 30 Aug 2026',
+    label: '30 Aug 2026',
     dayOffset: 720,
     notes: 'Latest villa stage-wise % imported into this demo.',
     layers: ['ortho', 'dem', 'contours'],

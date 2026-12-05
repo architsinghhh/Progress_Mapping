@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { useAppStore } from '@/store/appStore'
-import { cn, formatMonthYear } from '@/shared/lib/utils'
+import { cn } from '@/shared/lib/utils'
 import { Play, Pause } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
@@ -15,10 +15,7 @@ export function TimelapseBar({ compact = false, embedded = false }: Props) {
   const missions = useAppStore((s) => s.missions)
   const activeMissionIndex = useAppStore((s) => s.activeMissionIndex)
   const setMissionIndex = useAppStore((s) => s.setMissionIndex)
-  const zonesFromExcel = useAppStore((s) => s.zonesFromExcel)
   const [playing, setPlaying] = useState(false)
-  const statusSnapshots =
-    zonesFromExcel || missions.some((m) => m.id.startsWith('xl_snap_'))
 
   useEffect(() => {
     if (!playing || missions.length === 0) return
@@ -55,21 +52,10 @@ export function TimelapseBar({ compact = false, embedded = false }: Props) {
               {playing ? <Pause className="size-4" /> : <Play className="ml-0.5 size-4" />}
             </button>
             <div>
-              <div className="timelapse__eyebrow">
-                {statusSnapshots ? 'Status snapshots' : 'Project timeline'}
-              </div>
-              <div className="timelapse__title">
-                {active?.label}
-                <span className="timelapse__day">
-                  {active ? formatMonthYear(active.date) : '—'}
-                  {statusSnapshots
-                    ? ' · Excel checkpoint'
-                    : ` · Day ${active?.dayOffset ?? 0}`}
-                </span>
-              </div>
+              <div className="timelapse__eyebrow">Project timeline</div>
+              <div className="timelapse__title">{active?.label ?? '—'}</div>
             </div>
           </div>
-          <p className="timelapse__notes">{active?.notes}</p>
         </div>
       ) : (
         <div className="timelapse__compact-head">
@@ -81,9 +67,7 @@ export function TimelapseBar({ compact = false, embedded = false }: Props) {
           >
             {playing ? <Pause className="size-3.5" /> : <Play className="ml-0.5 size-3.5" />}
           </button>
-          <span className="timelapse__compact-label">
-            {statusSnapshots ? 'Snapshots' : 'Timeline'}
-          </span>
+          <span className="timelapse__compact-label">Timeline</span>
           <span className="timelapse__day">{active?.label}</span>
         </div>
       )}
@@ -97,7 +81,6 @@ export function TimelapseBar({ compact = false, embedded = false }: Props) {
           {missions.map((m, i) => {
             const isActive = i === activeMissionIndex
             const isPast = i <= activeMissionIndex
-            const dateLabel = formatMonthYear(m.date)
             return (
               <li key={m.id} className="timelapse__step">
                 <button
@@ -107,18 +90,17 @@ export function TimelapseBar({ compact = false, embedded = false }: Props) {
                     setMissionIndex(i)
                   }}
                   className={cn('timelapse__step-btn', isActive && 'is-active', isPast && 'is-past')}
-                  title={`${m.label} · ${dateLabel}`}
-                  aria-label={`${m.label}, ${dateLabel}`}
+                  title={m.label}
+                  aria-label={m.label}
                 >
                   <motion.span
                     className="timelapse__dot"
                     animate={isActive ? { scale: [1, 1.18, 1] } : { scale: 1 }}
                     transition={{ repeat: isActive ? Infinity : 0, duration: 1.6 }}
                   />
-                  {!compact ? (
-                    <span className="timelapse__step-label">{m.label}</span>
-                  ) : null}
-                  <span className="timelapse__step-date">{dateLabel}</span>
+                  <span className={cn(compact ? 'timelapse__step-date' : 'timelapse__step-label')}>
+                    {m.label}
+                  </span>
                 </button>
               </li>
             )

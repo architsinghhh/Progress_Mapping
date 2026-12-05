@@ -22,6 +22,12 @@ export function LocalGlbViewer({ projectId, siteName, className }: LocalGlbViewe
   const [fitKey, setFitKey] = useState(0)
   const [fullscreen, setFullscreen] = useState(false)
 
+  useEffect(() => {
+    if (!assets.some((a) => a.id === assetId)) {
+      setAssetId(assets[0]?.id ?? '')
+    }
+  }, [assets, assetId])
+
   const active: LocalGlbAsset | undefined =
     assets.find((a) => a.id === assetId) ?? assets[0]
 

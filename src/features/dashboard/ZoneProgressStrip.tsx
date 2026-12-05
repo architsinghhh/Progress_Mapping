@@ -5,7 +5,7 @@ import { ScheduleLegend } from '@/shared/ui/ScheduleLegend'
 import { cn, statusLabel } from '@/shared/lib/utils'
 import { missionFactor, scaleZoneForMission } from '@/shared/lib/missionScale'
 import {
-  isBaselineExcelSnapshot,
+  isExcelStatusSnapshotMission,
   zonesForExcelSnapshot,
 } from '@/services/excel/excelSnapshots'
 import { zoneRemarkKey } from '@/shared/lib/workRemarks'
@@ -79,9 +79,15 @@ export function ZoneProgressStrip() {
   const excelLoadError = useAppStore((s) => s.excelLoadError)
   const excelVillas = useAppStore((s) => s.excelVillas)
   const factor = missionFactor(activeMissionIndex, missions.length)
-  const baselineSnap = zonesFromExcel && isBaselineExcelSnapshot(missions, activeMissionIndex)
+  const activeMission = missions[activeMissionIndex]
+  const excelSnapDate =
+    zonesFromExcel && isExcelStatusSnapshotMission(activeMission)
+      ? activeMission.date
+      : null
   const sourceZones = zonesFromExcel
-    ? zonesForExcelSnapshot(zones, excelVillas, baselineSnap)
+    ? excelSnapDate
+      ? zonesForExcelSnapshot(zones, excelVillas, excelSnapDate)
+      : zones
     : zones
   const scaled = sourceZones.map((z) => {
     if (zonesFromExcel) return z

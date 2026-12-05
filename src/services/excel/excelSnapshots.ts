@@ -1,36 +1,55 @@
-import type { SurveyMission, Zone } from '@/entities/types'
+import type { ConstructionStageId, SurveyMission, Zone } from '@/entities/types'
 import { villasForZone, type ParsedVillaRow } from '@/services/excel/parseSiteWorkbook'
+
+function snapStage(index: number): ConstructionStageId {
+  const n = Math.min(6, Math.max(1, 3 + index)) as ConstructionStageId
+  return n
+}
 
 /** Build timeline checkpoints from workbook progress columns (not drone surveys). */
 export function buildStatusSnapshotMissions(opts: {
   baselineAsOf?: string
   asOf?: string
+  /** All progress column dates oldest → newest (preferred). */
+  progressAsOfs?: string[]
 }): SurveyMission[] {
-  const missions: SurveyMission[] = []
-  const baseline = opts.baselineAsOf?.trim()
-  const current = opts.asOf?.trim()
+  const fromColumns = (opts.progressAsOfs ?? [])
+    .map((label) => label.trim())
+    .filter(Boolean)
+  const labels =
+    fromColumns.length > 0
+      ? fromColumns
+      : [opts.baselineAsOf, opts.asOf].filter((x): x is string => Boolean(x?.trim()))
 
-  if (baseline) {
+  const seen = new Set<string>()
+  const missions: SurveyMission[] = []
+  for (const label of labels) {
+    const date = looseDateToIso(label) ?? label.slice(0, 10)
+    if (seen.has(date)) continue
+    seen.add(date)
     missions.push({
-      id: 'xl_snap_baseline',
-      date: looseDateToIso(baseline) ?? '2026-08-30',
-      label: `Status · ${baseline}`,
-      dayOffset: 0,
-      notes: 'Workbook baseline progress column — status snapshot, not a drone survey.',
+      id: `xl_snap_${date}`,
+      date,
+      label: formatTimelineLabel(date, label),
+      dayOffset: missions.length,
+      notes: 'Workbook progress column.',
       layers: [],
-      constructionStage: 4,
+      constructionStage: snapStage(missions.length),
     })
   }
 
-  missions.push({
-    id: 'xl_snap_current',
-    date: (current ? looseDateToIso(current) : undefined) ?? new Date().toISOString().slice(0, 10),
-    label: current ? `Status · ${current}` : 'Status · latest workbook',
-    dayOffset: missions.length,
-    notes: 'Latest Analysis sheet progress — scrub compares status checkpoints.',
-    layers: [],
-    constructionStage: 5,
-  })
+  if (!missions.length) {
+    const date = new Date().toISOString().slice(0, 10)
+    missions.push({
+      id: `xl_snap_${date}`,
+      date,
+      label: formatTimelineLabel(date),
+      dayOffset: 0,
+      notes: 'Workbook progress.',
+      layers: [],
+      constructionStage: 5,
+    })
+  }
 
   return missions
 }
@@ -39,7 +58,7 @@ export function isExcelStatusSnapshotMission(m: SurveyMission | undefined): bool
   return Boolean(m?.id.startsWith('xl_snap_'))
 }
 
-/** True when the active scrub point is the older baseline column (not latest). */
+/** True when the active scrub point is not the latest Excel checkpoint. */
 export function isBaselineExcelSnapshot(
   missions: SurveyMission[],
   activeMissionIndex: number,
@@ -50,32 +69,57 @@ export function isBaselineExcelSnapshot(
   return activeMissionIndex < missions.length - 1
 }
 
-/** Zone % for the active Excel status snapshot (baseline column vs current). */
+/** Zone % for the active Excel status snapshot date. */
 export function zonesForExcelSnapshot(
   zones: Zone[],
   villas: ParsedVillaRow[],
-  baseline: boolean,
+  missionDate?: string | null,
 ): Zone[] {
-  if (!baseline || !villas.length) return zones
+  if (!villas.length || !missionDate) return zones
   return zones.map((z) => {
     const rows = villasForZone(z.name, villas)
     if (!rows.length) return z
-    const withBase = rows.filter((v) => v.committedPct != null)
-    if (!withBase.length) return z
-    const pct = Math.round(
-      withBase.reduce((s, v) => s + (v.committedPct ?? 0), 0) / withBase.length,
-    )
+    const pcts = rows.map((v) => villaPctForExcelSnapshot(v, missionDate))
+    const pct = Math.round(pcts.reduce((s, n) => s + n, 0) / pcts.length)
     return {
       ...z,
       overallProgress: pct,
-      remark: z.remark?.replace(/avg \d+%/, `avg ${pct}% (baseline)`) ?? z.remark,
+      remark: z.remark?.replace(/avg \d+%/, `avg ${pct}%`) ?? z.remark,
     }
   })
 }
 
-export function villaPctForExcelSnapshot(v: ParsedVillaRow, baseline: boolean): number {
-  if (baseline && v.committedPct != null) return v.committedPct
+export function villaPctForExcelSnapshot(
+  v: ParsedVillaRow,
+  missionDate?: string | null,
+): number {
+  const history = v.progressHistory
+  if (missionDate && history?.length) {
+    const day = missionDate.slice(0, 10)
+    const exact = history.find((p) => p.iso === day)
+    if (exact) return exact.pct
+    const prior = history.filter((p) => p.iso <= day)
+    if (prior.length) return prior[prior.length - 1]!.pct
+  }
   return v.actualPct
+}
+
+/** Timeline UI: date only (e.g. 30 Aug 2026). */
+function formatTimelineLabel(iso: string, fallback?: string): string {
+  const day = iso.slice(0, 10)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+    const [y, m, d] = day.split('-').map(Number)
+    const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][
+      (m ?? 1) - 1
+    ]
+    return `${d} ${mon} ${y}`
+  }
+  const loose = fallback?.trim()
+  if (loose) {
+    const cleaned = loose.replace(/^(status|ortho)(\s*\+\s*ortho)?\s*[·•:\-–]?\s*/i, '').trim()
+    if (cleaned) return cleaned
+  }
+  return day
 }
 
 function looseDateToIso(label: string): string | undefined {

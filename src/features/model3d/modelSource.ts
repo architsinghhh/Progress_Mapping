@@ -1,6 +1,7 @@
 import {
   BY_THE_WATERS_SITE_GLB,
   SAGE_SITE_GLB,
+  SAGE_SITE_GLB_PRIOR,
 } from '@/services/projects/projectAssets'
 
 export type ModelStageEntry = {
@@ -75,6 +76,12 @@ export function localGlbAssetsForProject(projectId: string | undefined): LocalGl
         id: 'sage_site_2026_12_01',
         label: 'Site 3D · 01 Dec 2026',
         url: SAGE_SITE_GLB,
+        notes: 'Projects / Suryam / The Sage / models',
+      },
+      {
+        id: 'sage_site_2026_11_02',
+        label: 'Site 3D · 02 Nov 2026',
+        url: SAGE_SITE_GLB_PRIOR,
         notes: 'Projects / Suryam / The Sage / models',
       },
     ]

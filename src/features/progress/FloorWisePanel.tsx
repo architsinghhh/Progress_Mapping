@@ -5,7 +5,7 @@ import { useAppStore } from '@/store/appStore'
 import { cn, statusLabel } from '@/shared/lib/utils'
 import { missionFactor, scaleZoneForMission } from '@/shared/lib/missionScale'
 import {
-  isBaselineExcelSnapshot,
+  isExcelStatusSnapshotMission,
   villaPctForExcelSnapshot,
   zonesForExcelSnapshot,
 } from '@/services/excel/excelSnapshots'
@@ -93,23 +93,39 @@ export function FloorWisePanel() {
 
   const zone = zones.find((z) => z.id === selectedZoneId)
   const factor = missionFactor(activeMissionIndex, missions.length)
-  const baselineSnap = zonesFromExcel && isBaselineExcelSnapshot(missions, activeMissionIndex)
+  const activeMission = missions[activeMissionIndex]
+  const excelSnapDate =
+    zonesFromExcel && isExcelStatusSnapshotMission(activeMission)
+      ? activeMission.date
+      : null
   const scaledZone = useMemo(() => {
     if (!zone) return undefined
-    if (zonesFromExcel) {
-      return zonesForExcelSnapshot([zone], excelVillas, baselineSnap)[0]
+    if (zonesFromExcel && excelSnapDate) {
+      return zonesForExcelSnapshot([zone], excelVillas, excelSnapDate)[0]
     }
+    if (zonesFromExcel) return zone
     return scaleZoneForMission(zone, factor)
-  }, [zone, factor, zonesFromExcel, excelVillas, baselineSnap])
+  }, [zone, factor, zonesFromExcel, excelVillas, excelSnapDate])
 
   const zoneVillas = useMemo(() => {
     const rows = zone ? villasForZone(zone.name, excelVillas) : []
-    if (!baselineSnap) return rows
-    return rows.map((v) => ({
-      ...v,
-      actualPct: villaPctForExcelSnapshot(v, true),
-    }))
-  }, [zone, excelVillas, baselineSnap])
+    if (!excelSnapDate) return rows
+    const day = excelSnapDate.slice(0, 10)
+    const md = day.slice(5)
+    return rows.map((v) => {
+      const notes = v.statusNotes ?? []
+      const noteForSnap =
+        notes.find((n) => n.iso === day) ??
+        notes.find((n) => n.iso?.slice(5) === md) ??
+        notes.filter((n) => n.iso && n.iso <= day).at(-1) ??
+        notes.at(-1)
+      return {
+        ...v,
+        actualPct: villaPctForExcelSnapshot(v, excelSnapDate),
+        remark: noteForSnap?.text ?? v.remark,
+      }
+    })
+  }, [zone, excelVillas, excelSnapDate])
   const zonePackage = useMemo(
     () => (zone ? packageForZone(zone.name, excelPackages) : undefined),
     [zone, excelPackages],
@@ -484,9 +500,30 @@ export function FloorWisePanel() {
                     </>
                   ) : null}
                 </p>
+                {selectedVilla.milestone ? (
+                  <p>
+                    Milestone:{' '}
+                    <span className="font-semibold text-slate-800">{selectedVilla.milestone}</span>
+                  </p>
+                ) : null}
+                {selectedVilla.remark ? (
+                  <p className="rounded-lg bg-slate-50 px-2.5 py-2 text-[11px] leading-snug text-slate-700">
+                    {selectedVilla.remark}
+                  </p>
+                ) : null}
+                {selectedVilla.statusNotes?.length ? (
+                  <ul className="space-y-1.5 border-t border-slate-100 pt-2">
+                    {selectedVilla.statusNotes.map((n) => (
+                      <li key={n.label} className="text-[11px] leading-snug">
+                        <span className="font-semibold text-slate-500">{n.label}: </span>
+                        <span className="text-slate-700">{n.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
                 <WorkRemarkField
                   remarkKey={`villa:${scaledZone.id}:${selectedVilla.wing}`}
-                  fallback={undefined}
+                  fallback={selectedVilla.remark}
                   placeholder={`Remark · ${selectedVilla.wing}`}
                   tone={villaScheduleStatus(selectedVilla) === 'behind' ? 'behind' : 'default'}
                 />

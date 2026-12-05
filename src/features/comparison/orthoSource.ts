@@ -38,7 +38,7 @@ function formatOrthoLabel(iso: string): string {
   const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][
     (m ?? 1) - 1
   ]
-  return `Ortho · ${d} ${mon} ${y}`
+  return `${d} ${mon} ${y}`
 }
 
 /** Orthos for a project, oldest → newest by filename date. */
@@ -99,14 +99,7 @@ export function enrichMissionsWithOrthos(
     const day = m.date.slice(0, 10)
     if (!orthoDates.has(day)) return m
     const layers = Array.from(new Set<LayerType>([...(m.layers ?? []), 'ortho']))
-    return {
-      ...m,
-      layers,
-      label: /ortho/i.test(m.label) ? m.label : m.label.replace(/^Status/, 'Status + Ortho'),
-      notes: m.notes?.includes('orthomosaic')
-        ? m.notes
-        : `${m.notes || 'Status snapshot'} · survey orthomosaic on file`,
-    }
+    return { ...m, layers }
   })
 
   const existing = new Set(next.map((m) => m.date.slice(0, 10)))
@@ -117,7 +110,7 @@ export function enrichMissionsWithOrthos(
       date: o.date,
       label: o.label,
       dayOffset: 0,
-      notes: `Survey orthomosaic · ${o.fileName}`,
+      notes: o.fileName,
       layers: ['ortho'],
     })
   }

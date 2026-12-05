@@ -5,6 +5,10 @@ import { Panel } from '@/shared/ui/Panel'
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/shared/lib/utils'
 import { missionFactor, scaleZoneForMission } from '@/shared/lib/missionScale'
+import {
+  isExcelStatusSnapshotMission,
+  villaPctForExcelSnapshot,
+} from '@/services/excel/excelSnapshots'
 import { Maximize2, PenLine, X } from 'lucide-react'
 import { OrthoZoneMap, type OrthoZoneLayer } from '@/features/site-plan/OrthoZoneMap'
 import { SitePlan3DZoneView } from '@/features/site-plan/SitePlan3DZoneView'
@@ -129,6 +133,7 @@ export function SitePlanPanel() {
   const showZones = useAppStore((s) => s.activeLayers.includes('zoning'))
   const toggleLayer = useAppStore((s) => s.toggleLayer)
   const excelVillas = useAppStore((s) => s.excelVillas)
+  const zonesFromExcel = useAppStore((s) => s.zonesFromExcel)
 
   const hasCapture = Boolean(project?.hasSiteCapture)
   const surveyOrthos = hasSurveyOrthos(project?.id)
@@ -144,9 +149,19 @@ export function SitePlanPanel() {
   const [toastDismissed, setToastDismissed] = useState(false)
   /** Exclusive Home display: 2D survey ortho vs orbitable site GLB (not compare/slider). */
   const [planView, setPlanView] = useState<'2d' | '3d'>('2d')
-  const siteGlb = useMemo(
-    () => localGlbAssetsForProject(project?.id)[0] ?? null,
+  const siteGlbAssets = useMemo(
+    () => localGlbAssetsForProject(project?.id),
     [project?.id],
+  )
+  const [siteGlbId, setSiteGlbId] = useState(siteGlbAssets[0]?.id ?? '')
+  useEffect(() => {
+    if (!siteGlbAssets.some((a) => a.id === siteGlbId)) {
+      setSiteGlbId(siteGlbAssets[0]?.id ?? '')
+    }
+  }, [siteGlbAssets, siteGlbId])
+  const siteGlb = useMemo(
+    () => siteGlbAssets.find((a) => a.id === siteGlbId) ?? siteGlbAssets[0] ?? null,
+    [siteGlbAssets, siteGlbId],
   )
   const canShow3d = Boolean(siteGlb?.url)
   const traced = hasTracedFootprints()
@@ -174,13 +189,30 @@ export function SitePlanPanel() {
     : null
   const selectedFootprint =
     planView === '3d' ? selectedModelFp : selectedOrthoFp
-  const selectedVilla =
+  const excelSnapDate =
+    zonesFromExcel && isExcelStatusSnapshotMission(mission) ? mission.date : null
+  const selectedVillaRaw =
     selectedFootprint &&
     (planView === '3d'
       ? modelFootprintKind(selectedFootprint as ModelFootprint) === 'villa'
       : footprintKind(selectedFootprint as VillaFootprint) === 'villa')
       ? excelVillas.find((v) => villaRowKey(v) === selectedVillaId)
       : null
+  const selectedVilla = selectedVillaRaw
+    ? excelSnapDate
+      ? {
+          ...selectedVillaRaw,
+          actualPct: villaPctForExcelSnapshot(selectedVillaRaw, excelSnapDate),
+          remark:
+            selectedVillaRaw.statusNotes?.find((n) => n.iso === excelSnapDate.slice(0, 10))
+              ?.text ??
+            selectedVillaRaw.statusNotes?.find(
+              (n) => n.iso?.slice(5) === excelSnapDate.slice(5, 10),
+            )?.text ??
+            selectedVillaRaw.remark,
+        }
+      : selectedVillaRaw
+    : null
 
   useEffect(() => {
     if (traced) setToastDismissed(false)
@@ -355,7 +387,7 @@ export function SitePlanPanel() {
   ) : surveyOrthoSrc ? (
     <OrthoZoneMap
       imageSrc={surveyOrthoSrc}
-      label={`Ortho · ${mission?.label ?? 'Survey'}`}
+      label={mission?.label ?? 'Survey'}
       zones={zoneLayers}
       frame="contain"
       className="absolute inset-0"
@@ -388,15 +420,6 @@ export function SitePlanPanel() {
       : hasCapture
         ? 'Top view ortho · Zones'
         : 'Mock site plan · Zones'
-  const planCaption = show3d
-    ? 'Orbit the model · 3D zones are separate from 2D ortho · Mark zones → 3D model'
-    : surveyOrthoSrc
-      ? villaMode
-        ? 'Click a zone or villa · Mark zones → 2D ortho (separate from 3D)'
-        : 'Survey orthomosaic · scroll zoom · drag pan · Reset'
-      : hasCapture
-        ? 'Top-down ortho · scroll zoom · drag pan'
-        : 'Demo mock plan · click a zone · not Greenfield GLB'
 
   return (
     <Panel
@@ -436,6 +459,20 @@ export function SitePlanPanel() {
               </button>
             </div>
           ) : null}
+          {planView === '3d' && siteGlbAssets.length > 1 ? (
+            <select
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-800 outline-none focus:border-sky-400"
+              value={siteGlb?.id ?? ''}
+              onChange={(e) => setSiteGlbId(e.target.value)}
+              aria-label="Home 3D model date"
+            >
+              {siteGlbAssets.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.label}
+                </option>
+              ))}
+            </select>
+          ) : null}
           <button
             type="button"
             className={cn('layer-chip', showZones && 'is-active')}
@@ -464,11 +501,6 @@ export function SitePlanPanel() {
         )}
       >
         <div className="absolute inset-0">{mapBody}</div>
-
-        <div className="viz-caption">
-          <span>{planCaption}</span>
-          <span>● Scrub timeline to change survey stage</span>
-        </div>
 
         <AnimatePresence>
           {showNoZonesToast && (
@@ -565,7 +597,18 @@ export function SitePlanPanel() {
                   </span>
                 </>
               ) : null}
+              {selectedVilla.actualTimeToDeliveryMonths != null ? (
+                <>
+                  <span className="text-slate-500">To delivery</span>
+                  <span className="font-semibold text-slate-800">
+                    {selectedVilla.actualTimeToDeliveryMonths} mo
+                  </span>
+                </>
+              ) : null}
             </div>
+            {selectedVilla.remark ? (
+              <p className="mt-2 text-[11px] leading-snug text-slate-600">{selectedVilla.remark}</p>
+            ) : null}
             <p className="mt-2 text-[9px] text-slate-400">From Excel · click another box on the map</p>
           </div>
         ) : selectedParentZone ? (
@@ -742,7 +785,7 @@ export function SitePlanPanel() {
                     ) : surveyOrthoSrc ? (
                       <OrthoZoneMap
                         imageSrc={surveyOrthoSrc}
-                        label={`Ortho · ${mission?.label ?? ''}`}
+                        label={mission?.label ?? ''}
                         zones={zoneLayers}
                         frame="contain"
                         className="absolute inset-0"

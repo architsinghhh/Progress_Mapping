@@ -124,8 +124,10 @@ export function parseWorkbookArrayBuffer(buf: ArrayBuffer): SiteWorkbookParseRes
   const wb = XLSX.read(buf, { type: 'array', cellDates: false })
   if (!wb.SheetNames.length) throw new Error('Workbook has no sheets')
 
-  // New Villa Progress workbook: Analysis (+ optional Summary for as-of)
-  const analysisName = wb.SheetNames.find((n) => n.toLowerCase() === 'analysis')
+  // Sage Villa Progress: "Villa Analysis" / "Analysis" (+ optional Summary)
+  const analysisName =
+    wb.SheetNames.find((n) => n.toLowerCase() === 'villa analysis') ??
+    wb.SheetNames.find((n) => n.toLowerCase() === 'analysis')
   if (analysisName) {
     const analysisRows = sheetRows(wb, analysisName)
     if (isVillaProgressAnalysisSheet(analysisRows)) {
@@ -134,12 +136,15 @@ export function parseWorkbookArrayBuffer(buf: ArrayBuffer): SiteWorkbookParseRes
       if (summaryName) {
         const summary = sheetRows(wb, summaryName)
         const line = summary.find((r) =>
-          cellHas(r, /drone|audit date|02-nov|nov-2026|aug-2026/i),
+          cellHas(r, /drone|audit date|01-dec|dec-2026|02-nov|nov-2026|aug-2026/i),
         )
         if (line) {
           const text = line.map((c) => (c == null ? '' : String(c))).join(' ')
-          const m = text.match(/(\d{1,2}[-/ ][A-Za-z]{3}[-/ ]\d{2,4})/)
-          if (m) asOf = m[1]
+          // Prefer the latest dated token in the summary banner when several exist
+          const matches = [...text.matchAll(/(\d{1,2}[-/ ][A-Za-z]{3,}[-/ ]\d{2,4})/gi)].map(
+            (m) => m[1],
+          )
+          asOf = matches[matches.length - 1] ?? undefined
         }
       }
       return parseVillaProgressAnalysis(analysisRows, analysisName, asOf)
