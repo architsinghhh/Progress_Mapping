@@ -160,10 +160,6 @@ export function parseWorkbookArrayBuffer(buf: ArrayBuffer): SiteWorkbookParseRes
   return result
 }
 
-function cellHas(row: unknown[], re: RegExp): boolean {
-  return row.some((c) => c != null && re.test(String(c)))
-}
-
 export async function loadSiteExcelFromUrl(url: string): Promise<SiteWorkbookParseResult> {
   const res = await fetch(url, { cache: 'no-store' })
   if (!res.ok) throw new Error(`Excel HTTP ${res.status}`)
