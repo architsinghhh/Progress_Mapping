@@ -1,12 +1,20 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowUpRight, MapPin, Building2, CalendarDays, Layers } from 'lucide-react'
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  MapPin,
+  Building2,
+  CalendarDays,
+  Layers,
+  FolderKanban,
+} from 'lucide-react'
 import { useAppStore } from '@/store/appStore'
 import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
 import { AppBrandFooter } from '@/shared/ui/AppBrandFooter'
 import { formatDate, cn, statusLabel, statusColor } from '@/shared/lib/utils'
-import type { Project, ScheduleStatus } from '@/entities/types'
+import type { Builder, Project, ScheduleStatus } from '@/entities/types'
 import { StatusBadge } from '@/shared/ui/StatusBadge'
 import { ScheduleLegend } from '@/shared/ui/ScheduleLegend'
 
@@ -19,6 +27,49 @@ function typeLabel(t: Project['type']) {
     society: 'Society',
   }
   return map[t]
+}
+
+function BuilderCard({
+  builder,
+  projectCount,
+  index,
+  onOpen,
+}: {
+  builder: Builder
+  projectCount: number
+  index: number
+  onOpen: () => void
+}) {
+  return (
+    <motion.button
+      type="button"
+      layout
+      initial={{ opacity: 0, y: 18 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.45, delay: 0.08 + index * 0.07 }}
+      onClick={onOpen}
+      className="project-card"
+    >
+      <div className="project-card__top">
+        <span className="project-card__type">Builder</span>
+        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+          {projectCount} site{projectCount === 1 ? '' : 's'}
+        </span>
+      </div>
+      <h2 className="project-card__title">{builder.name}</h2>
+      <p className="project-card__headline">{builder.region}</p>
+      <div className="project-card__meta">
+        <span>
+          <FolderKanban className="size-3.5" />
+          Projects / {builder.name}
+        </span>
+      </div>
+      <div className="project-card__cta">
+        View projects
+        <ArrowUpRight className="size-4" />
+      </div>
+    </motion.button>
+  )
 }
 
 function ProjectCard({
@@ -106,7 +157,8 @@ function ProjectCard({
 
 export function ProjectPortfolioPage() {
   const navigate = useNavigate()
-  const builder = useAppStore((s) => s.builder)
+  const { builderId } = useParams<{ builderId?: string }>()
+  const builders = useAppStore((s) => s.builders)
   const projects = useAppStore((s) => s.projects)
   const portfolioReady = useAppStore((s) => s.portfolioReady)
   const loading = useAppStore((s) => s.loading)
@@ -117,14 +169,26 @@ export function ProjectPortfolioPage() {
     void loadPortfolio()
   }, [loadPortfolio])
 
-  const filtered = useMemo(() => {
-    if (filter === 'all') return projects
-    return projects.filter((p) => p.scheduleStatus === filter)
-  }, [projects, filter])
+  const activeBuilder = useMemo(
+    () => (builderId ? builders.find((b) => b.id === builderId) : null),
+    [builders, builderId],
+  )
 
-  const avgProgress = projects.length
-    ? Math.round(projects.reduce((s, p) => s + p.overallProgress, 0) / projects.length)
+  const builderProjects = useMemo(() => {
+    if (!builderId) return []
+    return projects.filter((p) => p.builderId === builderId)
+  }, [projects, builderId])
+
+  const filtered = useMemo(() => {
+    if (filter === 'all') return builderProjects
+    return builderProjects.filter((p) => p.scheduleStatus === filter)
+  }, [builderProjects, filter])
+
+  const avgProgress = builderProjects.length
+    ? Math.round(builderProjects.reduce((s, p) => s + p.overallProgress, 0) / builderProjects.length)
     : 0
+
+  const showBuilders = !builderId
 
   return (
     <div className="app-bg min-h-screen">
@@ -139,85 +203,128 @@ export function ProjectPortfolioPage() {
             <div>
               <p className="badge">Progress Intelligence</p>
               <h1 className="portfolio-hero__title">
-                {builder?.name ?? 'Your builder'}
+                {showBuilders
+                  ? 'Builders'
+                  : (activeBuilder?.name ?? 'Builder projects')}
               </h1>
               <p className="portfolio-hero__sub">
-                Choose a project site to open its progress workspace — surveys, zones, and 3D stay
-                scoped to that site only.
+                {showBuilders
+                  ? 'Choose a builder to open their project sites — assets live under Projects / Builder / Site.'
+                  : 'Choose a project site to open its progress workspace — analysis, drawings, and 3D stay scoped to that site.'}
               </p>
             </div>
           </div>
 
           <div className="portfolio-hero__stats">
-            <div className="portfolio-stat">
-              <Building2 className="size-4 opacity-70" />
-              <div>
-                <strong>{projects.length}</strong>
-                <span>Active sites</span>
+            {showBuilders ? (
+              <div className="portfolio-stat">
+                <Building2 className="size-4 opacity-70" />
+                <div>
+                  <strong>{builders.length}</strong>
+                  <span>Builders</span>
+                </div>
               </div>
-            </div>
-            <div className="portfolio-stat">
-              <div>
-                <strong>{avgProgress}%</strong>
-                <span>Avg progress</span>
-              </div>
-            </div>
-            <div className="portfolio-stat">
-              <div>
-                <strong>{builder?.region ?? '—'}</strong>
-                <span>Region</span>
-              </div>
-            </div>
+            ) : (
+              <>
+                <div className="portfolio-stat">
+                  <Building2 className="size-4 opacity-70" />
+                  <div>
+                    <strong>{builderProjects.length}</strong>
+                    <span>Active sites</span>
+                  </div>
+                </div>
+                <div className="portfolio-stat">
+                  <div>
+                    <strong>{avgProgress}%</strong>
+                    <span>Avg progress</span>
+                  </div>
+                </div>
+                <div className="portfolio-stat">
+                  <div>
+                    <strong>{activeBuilder?.region ?? '—'}</strong>
+                    <span>Region</span>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         </header>
 
         <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pb-10">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1.5">
-              <h2 className="font-display text-lg font-bold text-slate-800">Project sites</h2>
-              <ScheduleLegend />
-            </div>
-            <div className="chip-row">
-              {(
-                [
-                  ['all', 'All'],
-                  ['behind', 'Behind Schedule'],
-                  ['on_track', 'On Schedule'],
-                  ['ahead', 'Ahead of Schedule'],
-                  ['completed', 'Completed'],
-                ] as const
-              ).map(([id, label]) => (
+              {!showBuilders ? (
                 <button
-                  key={id}
                   type="button"
-                  onClick={() => setFilter(id)}
-                  className={cn('layer-chip', filter === id && 'is-active')}
-                  style={
-                    id !== 'all' && filter === id
-                      ? {
-                          borderColor: statusColor(id as ScheduleStatus),
-                          color: statusColor(id as ScheduleStatus),
-                          background: `${statusColor(id as ScheduleStatus)}14`,
-                        }
-                      : undefined
-                  }
+                  className="mb-1 inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 hover:text-slate-800"
+                  onClick={() => navigate('/')}
                 >
-                  {id !== 'all' ? (
-                    <span
-                      className="mr-1.5 inline-block size-1.5 rounded-full"
-                      style={{ background: statusColor(id as ScheduleStatus) }}
-                    />
-                  ) : null}
-                  {label}
+                  <ArrowLeft className="size-3.5" />
+                  All builders
                 </button>
-              ))}
+              ) : null}
+              <h2 className="font-display text-lg font-bold text-slate-800">
+                {showBuilders ? 'Builder organisations' : 'Project sites'}
+              </h2>
+              {!showBuilders ? <ScheduleLegend /> : null}
             </div>
+            {!showBuilders ? (
+              <div className="chip-row">
+                {(
+                  [
+                    ['all', 'All'],
+                    ['behind', 'Behind Schedule'],
+                    ['on_track', 'On Schedule'],
+                    ['ahead', 'Ahead of Schedule'],
+                    ['completed', 'Completed'],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setFilter(id)}
+                    className={cn('layer-chip', filter === id && 'is-active')}
+                    style={
+                      id !== 'all' && filter === id
+                        ? {
+                            borderColor: statusColor(id as ScheduleStatus),
+                            color: statusColor(id as ScheduleStatus),
+                            background: `${statusColor(id as ScheduleStatus)}14`,
+                          }
+                        : undefined
+                    }
+                  >
+                    {id !== 'all' ? (
+                      <span
+                        className="mr-1.5 inline-block size-1.5 rounded-full"
+                        style={{ background: statusColor(id as ScheduleStatus) }}
+                      />
+                    ) : null}
+                    {label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
 
           {!portfolioReady || loading ? (
             <div className="flex min-h-[280px] items-center justify-center text-sm text-slate-500">
               Loading portfolio…
             </div>
+          ) : showBuilders ? (
+            <AnimatePresence mode="popLayout">
+              <div className="project-grid">
+                {builders.map((b, i) => (
+                  <BuilderCard
+                    key={b.id}
+                    builder={b}
+                    projectCount={projects.filter((p) => p.builderId === b.id).length}
+                    index={i}
+                    onOpen={() => navigate(`/builders/${b.id}`)}
+                  />
+                ))}
+              </div>
+            </AnimatePresence>
           ) : (
             <AnimatePresence mode="popLayout">
               <div className="project-grid">
@@ -231,7 +338,9 @@ export function ProjectPortfolioPage() {
                 ))}
               </div>
               {filtered.length === 0 && (
-                <p className="py-16 text-center text-sm text-slate-500">No sites match this filter.</p>
+                <p className="py-16 text-center text-sm text-slate-500">
+                  No sites match this filter.
+                </p>
               )}
             </AnimatePresence>
           )}

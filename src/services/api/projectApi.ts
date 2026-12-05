@@ -18,9 +18,11 @@ import type {
   Zone,
 } from '@/entities/types'
 import {
-  builder as mockBuilder,
+  builders as mockBuilders,
+  getBuilder,
   getDefaultProjectId,
   getSiteBundle,
+  listProjectsForBuilder,
   portfolioProjects,
 } from '@/services/mocks/siteRegistry'
 
@@ -33,13 +35,31 @@ function requireBundle(projectId: string) {
 }
 
 export const projectApi = {
-  async getBuilder(): Promise<Builder> {
+  async listBuilders(): Promise<Builder[]> {
     await delay(80)
-    return { ...mockBuilder, siteCount: portfolioProjects.length }
+    return mockBuilders.map((b) => ({
+      ...b,
+      siteCount: listProjectsForBuilder(b.id).length,
+    }))
   },
 
-  async listProjects(): Promise<Project[]> {
+  async getBuilder(builderId?: string): Promise<Builder> {
+    await delay(80)
+    if (builderId) {
+      const b = getBuilder(builderId)
+      if (!b) throw new Error(`Unknown builder: ${builderId}`)
+      return { ...b, siteCount: listProjectsForBuilder(b.id).length }
+    }
+    const primary = mockBuilders[0]
+    return {
+      ...primary,
+      siteCount: listProjectsForBuilder(primary.id).length,
+    }
+  },
+
+  async listProjects(builderId?: string): Promise<Project[]> {
     await delay(120)
+    if (builderId) return listProjectsForBuilder(builderId)
     return portfolioProjects
   },
 

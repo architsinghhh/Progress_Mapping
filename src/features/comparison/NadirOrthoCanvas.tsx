@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { createGltfLoader } from '@/features/model3d/createGltfLoader'
 import { cn } from '@/shared/lib/utils'
 import { driveModelUrlForStage, fetchModelIndex } from '@/features/model3d/modelSource'
 import type { Point2 } from '@/features/site-plan/zoneFootprints'
@@ -441,7 +441,7 @@ export function NadirOrthoCanvas({
         })
         if (cancelled) return
 
-        const gltf = await new GLTFLoader().parseAsync(buf, '')
+        const gltf = await createGltfLoader().parseAsync(buf, '')
         if (cancelled) {
           gltf.scene.traverse((o) => {
             const m = o as THREE.Mesh

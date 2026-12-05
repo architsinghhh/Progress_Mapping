@@ -1,4 +1,4 @@
-/** The Sage by Repose — seeded from public/Sage Excel (villa status + Gantt). */
+/** The Sage by Repose — seeded from Projects/Suryam Developers/The Sage by Repose. */
 import type {
   ComparisonFrame,
   DelayForecast,
@@ -13,28 +13,29 @@ import type {
   Zone,
 } from '@/entities/types'
 import { buildFloorComparisons } from '@/shared/lib/floorProgress'
+import { SAGE_ANALYSIS_XLSX } from '@/services/projects/projectAssets'
 
 export const sageProject: Project = {
   id: 'prj_sage_repose',
   name: 'The Sage by Repose',
   type: 'township',
-  location: 'Lohr',
-  client: 'Repose',
-  builderId: 'bld_horizon',
+  location: 'Ahmedabad',
+  client: 'Suryam Developers',
+  builderId: 'bld_suryam',
   startDate: '2024-10-01',
   targetDate: '2027-12-31',
   totalAreaAcres: 50,
   description:
-    'Villa township — home zones load from Excel Sheet2 (North / South / lounge / clubhouse / roads / landscaping).',
+    'Villa township — Analysis workbook under Projects / Suryam Developers / The Sage by Repose.',
   overallProgress: 0,
   scheduleStatus: 'behind',
   zoneCount: 0,
   lastSurveyDate: '2026-08-30',
-  headline: 'Zones from Excel · Villa Progress workbook under public/Sage',
+  headline: 'Zones from Excel · Projects / Suryam / The Sage',
   remark: 'Analysis sheet drives the home zone strip — reload after replacing the file',
   coverTone: 'forest',
   hasSiteCapture: false,
-  excelSource: '/Sage/Reports/Reports/The_Sage_by_Repose_Villa_Progress.xlsx',
+  excelSource: SAGE_ANALYSIS_XLSX,
 }
 
 /** Fallback only if Excel fails to load — replaced at runtime from Sheet2. */

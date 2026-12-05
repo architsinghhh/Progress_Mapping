@@ -15,7 +15,10 @@ export function TimelapseBar({ compact = false, embedded = false }: Props) {
   const missions = useAppStore((s) => s.missions)
   const activeMissionIndex = useAppStore((s) => s.activeMissionIndex)
   const setMissionIndex = useAppStore((s) => s.setMissionIndex)
+  const zonesFromExcel = useAppStore((s) => s.zonesFromExcel)
   const [playing, setPlaying] = useState(false)
+  const statusSnapshots =
+    zonesFromExcel || missions.some((m) => m.id.startsWith('xl_snap_'))
 
   useEffect(() => {
     if (!playing || missions.length === 0) return
@@ -52,11 +55,16 @@ export function TimelapseBar({ compact = false, embedded = false }: Props) {
               {playing ? <Pause className="size-4" /> : <Play className="ml-0.5 size-4" />}
             </button>
             <div>
-              <div className="timelapse__eyebrow">Project timeline</div>
+              <div className="timelapse__eyebrow">
+                {statusSnapshots ? 'Status snapshots' : 'Project timeline'}
+              </div>
               <div className="timelapse__title">
                 {active?.label}
                 <span className="timelapse__day">
-                  {active ? formatMonthYear(active.date) : '—'} · Day {active?.dayOffset}
+                  {active ? formatMonthYear(active.date) : '—'}
+                  {statusSnapshots
+                    ? ' · Excel checkpoint'
+                    : ` · Day ${active?.dayOffset ?? 0}`}
                 </span>
               </div>
             </div>
@@ -73,7 +81,9 @@ export function TimelapseBar({ compact = false, embedded = false }: Props) {
           >
             {playing ? <Pause className="size-3.5" /> : <Play className="ml-0.5 size-3.5" />}
           </button>
-          <span className="timelapse__compact-label">Timeline</span>
+          <span className="timelapse__compact-label">
+            {statusSnapshots ? 'Snapshots' : 'Timeline'}
+          </span>
           <span className="timelapse__day">{active?.label}</span>
         </div>
       )}

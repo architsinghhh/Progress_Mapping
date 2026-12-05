@@ -7,10 +7,12 @@ import { SiteModelCanvas } from '@/features/model3d/SiteModelCanvas'
 import {
   driveModelUrlForStage,
   fetchModelIndex,
+  localGlbAssetsForProject,
   type ModelStageEntry,
 } from '@/features/model3d/modelSource'
 import type { DemoSiteKind } from '@/features/model3d/DemoSiteModelCanvas'
 import { SkpModelViewer } from '@/features/model3d/SkpModelViewer'
+import { LocalGlbViewer } from '@/features/model3d/LocalGlbViewer'
 import { skpAssetsForProject } from '@/features/model3d/skpToGlb'
 import { cn } from '@/shared/lib/utils'
 import { useAppStore } from '@/store/appStore'
@@ -142,6 +144,15 @@ export function ModelComparePanel() {
   }
 
   if (!hasCapture) {
+    const localGlbs = localGlbAssetsForProject(project?.id)
+    if (localGlbs.length > 0 && project?.id) {
+      return (
+        <LocalGlbViewer
+          projectId={project.id}
+          siteName={project.name}
+        />
+      )
+    }
     const skpAssets = skpAssetsForProject(project?.id)
     if (skpAssets.length > 0 && project?.id) {
       return (

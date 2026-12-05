@@ -3,7 +3,9 @@ import type { FloorComparison, ProgressItem, ScheduleStatus, Zone } from '@/enti
 import { buildFloorComparisons } from '@/shared/lib/floorProgress'
 import {
   mergePackagesIntoZones,
+  isByTheWatersVillaSheet,
   isVillaProgressAnalysisSheet,
+  parseByTheWatersVillaSheet,
   parseSheet1Packages,
   parseSiteWorkbook,
   parseVillaProgressAnalysis,
@@ -12,9 +14,15 @@ import {
   type SiteWorkbookParseResult,
 } from '@/services/excel/parseSiteWorkbook'
 
-/** Project id → public workbook URL (Sheet2 zones + Sheet1 packages). */
+import {
+  BY_THE_WATERS_ANALYSIS_XLSX,
+  SAGE_ANALYSIS_XLSX,
+} from '@/services/projects/projectAssets'
+
+/** Project id → public workbook URL under Projects/{Builder}/{Project}/analysis. */
 export const SITE_EXCEL_SOURCES: Record<string, string> = {
-  prj_sage_repose: '/Sage/Reports/Reports/The_Sage_by_Repose_Villa_Progress.xlsx',
+  prj_sage_repose: SAGE_ANALYSIS_XLSX,
+  prj_by_the_waters: BY_THE_WATERS_ANALYSIS_XLSX,
 }
 
 export function excelSourceForProject(projectId: string | null | undefined): string | null {
@@ -138,15 +146,22 @@ export function parseWorkbookArrayBuffer(buf: ArrayBuffer): SiteWorkbookParseRes
     }
   }
 
+  // By the Waters: Sheet1 Villa No. + Remark (Sheet2 = weightage matrix)
+  const sheet1Name =
+    wb.SheetNames.find((n) => n.toLowerCase() === 'sheet1') ?? wb.SheetNames[0]
+  if (sheet1Name) {
+    const sheet1Rows = sheetRows(wb, sheet1Name)
+    if (isByTheWatersVillaSheet(sheet1Rows)) {
+      return parseByTheWatersVillaSheet(sheet1Rows, sheet1Name, '02 Nov 2026')
+    }
+  }
+
   // Legacy Sheet2 villas + Sheet1 packages
   const sheet2Name =
     wb.SheetNames.find((n) => n.toLowerCase() === 'sheet2') ??
     wb.SheetNames[1] ??
     wb.SheetNames[0]
   if (!sheet2Name) throw new Error('Workbook has no sheets')
-
-  const sheet1Name =
-    wb.SheetNames.find((n) => n.toLowerCase() === 'sheet1') ?? wb.SheetNames[0]
 
   let result = parseSiteWorkbook(sheetRows(wb, sheet2Name), sheet2Name)
   const packages = parseSheet1Packages(sheetRows(wb, sheet1Name))

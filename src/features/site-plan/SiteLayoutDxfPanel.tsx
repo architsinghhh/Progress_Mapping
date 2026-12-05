@@ -4,9 +4,11 @@ import { Maximize2, X } from 'lucide-react'
 import { Panel } from '@/shared/ui/Panel'
 import { DxfCanvasViewer, DxfReloadButton } from '@/features/site-plan/dxf/DxfCanvasViewer'
 import { cn } from '@/shared/lib/utils'
+import { lockBodyScroll, unlockBodyScroll } from '@/shared/lib/bodyScrollLock'
+import { SAGE_MASTER_DXF } from '@/services/projects/projectAssets'
 
 /** Expected path for the Sage master plan drawing. */
-export const SAGE_MASTER_DXF_URL = '/Sage/Master%20plan_Villa%20Plotting.dxf'
+export const SAGE_MASTER_DXF_URL = SAGE_MASTER_DXF
 
 type SiteLayoutDxfPanelProps = {
   title?: string
@@ -29,11 +31,10 @@ export function SiteLayoutDxfPanel({
       if (e.key === 'Escape') setFullscreen(false)
     }
     window.addEventListener('keydown', onKey)
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    lockBodyScroll()
     return () => {
       window.removeEventListener('keydown', onKey)
-      document.body.style.overflow = prev
+      unlockBodyScroll()
     }
   }, [fullscreen])
 

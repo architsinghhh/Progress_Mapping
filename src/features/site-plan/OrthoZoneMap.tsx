@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent as RE } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as RE } from 'react'
 import { cn } from '@/shared/lib/utils'
 import { captureOrthoTopView } from '@/features/comparison/OrthoTopView'
 import { footprintPath, type Point2 } from '@/features/site-plan/zoneFootprints'
@@ -10,43 +10,85 @@ export type OrthoZoneLayer = {
   active?: boolean
   label?: string
   labelAt?: Point2
+  /** Parent zones get a wider dashed outline; villas stay solid/tight. */
+  variant?: 'parent' | 'villa'
 }
 
 type OrthoZoneMapProps = {
-  stageId: string
+  /** GLB stage id for nadir capture — ignored when `imageSrc` is set. */
+  stageId?: string
+  /** Survey orthomosaic URL (Home / Sage) — skips GLB capture. */
+  imageSrc?: string | null
   label?: string
   className?: string
   zones?: OrthoZoneLayer[]
   draftPoints?: Point2[]
   /** When set, clicks add points in 0–1000 map UV (same space as saved footprints). */
   onMapClick?: (uv: Point2) => void
-  pickMode?: boolean
   /**
-   * Scroll-zoom + drag-pan. Turn off for Survey Then/Now slider so the wipe
-   * handle owns pointer events (still uses the same square nadir still).
+   * Fires on a tap (no drag) with map UV — used for selecting a villa on Home
+   * even when not in pick/trace mode.
    */
+  onMapTap?: (uv: Point2) => void
+  pickMode?: boolean
   interactive?: boolean
   /**
-   * `square` — letterboxed map (Overview zones).
-   * `contain` — full site, as large as possible (Survey Then/Now).
-   * `cover` — edge-to-edge crop (can feel too zoomed in).
+   * `square` — square viewport (GLB nadir).
+   * `contain` — fit ortho aspect inside the panel (survey).
+   * `cover` — fill panel, may crop.
    */
   frame?: 'square' | 'contain' | 'cover'
 }
 
+type ContentBox = { x: number; y: number; w: number; h: number }
+
+function fitContentBox(
+  vw: number,
+  vh: number,
+  aspect: number,
+  frame: 'square' | 'contain' | 'cover',
+): ContentBox {
+  if (vw <= 0 || vh <= 0) return { x: 0, y: 0, w: 0, h: 0 }
+  if (frame === 'square') {
+    const side = Math.min(vw, vh)
+    return { x: (vw - side) / 2, y: (vh - side) / 2, w: side, h: side }
+  }
+  const a = aspect > 0.05 ? aspect : 1
+  const boxA = vw / vh
+  if (frame === 'contain') {
+    if (a > boxA) {
+      const w = vw
+      const h = vw / a
+      return { x: 0, y: (vh - h) / 2, w, h }
+    }
+    const h = vh
+    const w = vh * a
+    return { x: (vw - w) / 2, y: 0, w, h }
+  }
+  // cover
+  if (a > boxA) {
+    const h = vh
+    const w = vh * a
+    return { x: (vw - w) / 2, y: 0, w, h }
+  }
+  const w = vw
+  const h = vw / a
+  return { x: 0, y: (vh - h) / 2, w, h }
+}
+
 /**
- * Bulletproof zone map:
- * 1) Capture a locked square nadir still of the stage GLB
- * 2) Draw zones as SVG on that same square
- * 3) Zoom/pan transforms image + SVG together — they cannot drift
+ * Zone map over a locked still (GLB nadir or survey ortho).
+ * Image + SVG share one content plane; clicks use SVG getScreenCTM so zoom/pan stay accurate.
  */
 export function OrthoZoneMap({
-  stageId,
+  stageId = 'final',
+  imageSrc = null,
   label,
   className,
   zones = [],
   draftPoints,
   onMapClick,
+  onMapTap,
   pickMode = false,
   interactive = true,
   frame = 'square',
@@ -54,6 +96,8 @@ export function OrthoZoneMap({
   const [src, setSrc] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [imgAspect, setImgAspect] = useState(1)
+  const [content, setContent] = useState<ContentBox>({ x: 0, y: 0, w: 0, h: 0 })
 
   const [scale, setScale] = useState(1)
   const [tx, setTx] = useState(0)
@@ -61,6 +105,7 @@ export function OrthoZoneMap({
 
   const hostRef = useRef<HTMLDivElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
+  const svgRef = useRef<SVGSVGElement>(null)
   const dragging = useRef(false)
   const moved = useRef(false)
   const last = useRef({ x: 0, y: 0 })
@@ -75,9 +120,35 @@ export function OrthoZoneMap({
     setScale(1)
     setTx(0)
     setTy(0)
+    setImgAspect(1)
+
+    if (imageSrc) {
+      const img = new Image()
+      img.onload = () => {
+        if (!alive) return
+        const a =
+          img.naturalWidth > 0 && img.naturalHeight > 0
+            ? img.naturalWidth / img.naturalHeight
+            : 1
+        setImgAspect(a)
+        setSrc(imageSrc)
+        setLoading(false)
+      }
+      img.onerror = () => {
+        if (!alive) return
+        setError('Failed to load survey ortho')
+        setLoading(false)
+      }
+      img.src = imageSrc
+      return () => {
+        alive = false
+      }
+    }
+
     void captureOrthoTopView(stageId, 1280)
       .then((url) => {
         if (!alive) return
+        setImgAspect(1)
         setSrc(url)
         setLoading(false)
       })
@@ -89,71 +160,82 @@ export function OrthoZoneMap({
     return () => {
       alive = false
     }
-  }, [stageId])
+  }, [stageId, imageSrc])
 
-  // Native non-passive wheel — React's onWheel is passive so preventDefault is ignored
-  // and the page scrollbar scrolls while zooming the map.
+  const measureContent = useCallback(() => {
+    const vp = viewportRef.current
+    if (!vp) return
+    const { clientWidth: vw, clientHeight: vh } = vp
+    setContent(fitContentBox(vw, vh, imgAspect, frame))
+  }, [imgAspect, frame])
+
+  useLayoutEffect(() => {
+    measureContent()
+    const vp = viewportRef.current
+    if (!vp) return
+    const ro = new ResizeObserver(measureContent)
+    ro.observe(vp)
+    return () => ro.disconnect()
+  }, [measureContent, src])
+
   useEffect(() => {
     const host = hostRef.current
     const viewport = viewportRef.current
-    if (!host || !interactive) return
+    if (!host || (!interactive && !pickMode)) return
     const onWheelNative = (e: WheelEvent) => {
       e.preventDefault()
       e.stopPropagation()
       const el = viewport ?? host
       const rect = el.getBoundingClientRect()
       if (rect.width <= 0 || rect.height <= 0) return
-      const mx = (e.clientX - rect.left) / rect.width
-      const my = (e.clientY - rect.top) / rect.height
       const { scale: s0, tx: tx0, ty: ty0 } = transformRef.current
       const next = Math.min(8, Math.max(1, s0 * (e.deltaY < 0 ? 1.12 : 1 / 1.12)))
-      const cx = 0.5 + tx0 / rect.width
-      const cy = 0.5 + ty0 / rect.height
-      const wx = (mx - cx) / s0
-      const wy = (my - cy) / s0
-      const ncx = mx - wx * next
-      const ncy = my - wy * next
+      if (next === s0) return
+      const lx = e.clientX - rect.left
+      const ly = e.clientY - rect.top
+      const cx = rect.width / 2
+      const cy = rect.height / 2
+      const localX = (lx - tx0 - cx) / s0 + cx
+      const localY = (ly - ty0 - cy) / s0 + cy
       setScale(next)
-      setTx((ncx - 0.5) * rect.width)
-      setTy((ncy - 0.5) * rect.height)
+      setTx(lx - cx - (localX - cx) * next)
+      setTy(ly - cy - (localY - cy) * next)
     }
     host.addEventListener('wheel', onWheelNative, { passive: false })
     return () => host.removeEventListener('wheel', onWheelNative)
-  }, [interactive])
+  }, [interactive, pickMode])
 
+  /** Screen → viewBox UV via SVG CTM (includes CSS zoom/pan on ancestors). */
   const clientToUv = useCallback((clientX: number, clientY: number): Point2 | null => {
-    const el = viewportRef.current
-    if (!el) return null
-    const rect = el.getBoundingClientRect()
-    if (rect.width <= 0 || rect.height <= 0) return null
-    // Position in viewport (0–1)
-    const vx = (clientX - rect.left) / rect.width
-    const vy = (clientY - rect.top) / rect.height
-    // Invert CSS transform around center: translate then scale
-    const { scale: s, tx: ox, ty: oy } = transformRef.current
-    const cx = 0.5 + ox / rect.width
-    const cy = 0.5 + oy / rect.height
-    const ux = (vx - cx) / s + 0.5
-    const uy = (vy - cy) / s + 0.5
+    const svg = svgRef.current
+    if (!svg) return null
+    const ctm = svg.getScreenCTM()
+    if (!ctm) return null
+    const pt = svg.createSVGPoint()
+    pt.x = clientX
+    pt.y = clientY
+    const local = pt.matrixTransform(ctm.inverse())
     return [
-      Math.min(1000, Math.max(0, ux * 1000)),
-      Math.min(1000, Math.max(0, uy * 1000)),
+      Math.min(1000, Math.max(0, local.x)),
+      Math.min(1000, Math.max(0, local.y)),
     ]
   }, [])
 
   const onPointerDown = (e: RE<HTMLDivElement>) => {
-    if (!interactive && !pickMode) return
-    dragging.current = interactive
+    if (!interactive && !pickMode && !onMapTap) return
+    dragging.current = true
     moved.current = false
     last.current = { x: e.clientX, y: e.clientY }
-    if (interactive) e.currentTarget.setPointerCapture(e.pointerId)
+    e.currentTarget.setPointerCapture(e.pointerId)
   }
 
   const onPointerMove = (e: RE<HTMLDivElement>) => {
-    if (!interactive || !dragging.current) return
+    if (!dragging.current) return
     const dx = e.clientX - last.current.x
     const dy = e.clientY - last.current.y
-    if (Math.abs(dx) + Math.abs(dy) > 3) moved.current = true
+    if (Math.abs(dx) + Math.abs(dy) > 4) moved.current = true
+    if (!moved.current) return
+    if (!interactive && !pickMode) return
     last.current = { x: e.clientX, y: e.clientY }
     setTx((v) => v + dx)
     setTy((v) => v + dy)
@@ -161,17 +243,16 @@ export function OrthoZoneMap({
 
   const onPointerUp = (e: RE<HTMLDivElement>) => {
     dragging.current = false
-    if (interactive) {
-      try {
-        e.currentTarget.releasePointerCapture(e.pointerId)
-      } catch {
-        /* ignore */
-      }
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    } catch {
+      /* ignore */
     }
-    if (pickMode && onMapClick && !moved.current) {
-      const uv = clientToUv(e.clientX, e.clientY)
-      if (uv) onMapClick(uv)
-    }
+    if (moved.current) return
+    const uv = clientToUv(e.clientX, e.clientY)
+    if (!uv) return
+    if (pickMode && onMapClick) onMapClick(uv)
+    else if (onMapTap) onMapTap(uv)
   }
 
   const resetView = () => {
@@ -179,6 +260,8 @@ export function OrthoZoneMap({
     setTx(0)
     setTy(0)
   }
+
+  const canInteract = interactive || pickMode || Boolean(onMapTap)
 
   return (
     <div
@@ -191,111 +274,188 @@ export function OrthoZoneMap({
       <div
         ref={viewportRef}
         className={cn(
-          'relative select-none',
-          frame === 'square'
-            ? 'aspect-square h-full max-h-full w-auto max-w-full'
-            : 'absolute inset-0 h-full w-full',
-          interactive || pickMode ? 'touch-none' : 'pointer-events-none',
+          'relative h-full w-full select-none',
+          canInteract ? 'touch-none' : 'pointer-events-none',
           pickMode
             ? 'cursor-crosshair'
             : interactive
               ? 'cursor-grab active:cursor-grabbing'
               : 'cursor-default',
         )}
-        onPointerDown={interactive || pickMode ? onPointerDown : undefined}
-        onPointerMove={interactive ? onPointerMove : undefined}
-        onPointerUp={interactive || pickMode ? onPointerUp : undefined}
-        onPointerCancel={interactive || pickMode ? onPointerUp : undefined}
+        onPointerDown={canInteract ? onPointerDown : undefined}
+        onPointerMove={canInteract ? onPointerMove : undefined}
+        onPointerUp={canInteract ? onPointerUp : undefined}
+        onPointerCancel={canInteract ? onPointerUp : undefined}
       >
+        {/*
+          Zoom by layout size (not CSS scale) so SVG/text re-rasterize sharply.
+          Pan = translate only.
+        */}
         <div
-          className="absolute inset-0 origin-center will-change-transform"
+          className="absolute overflow-hidden"
           style={{
-            transform: `translate(${tx}px, ${ty}px) scale(${scale})`,
+            left: content.x + content.w / 2 - (content.w * scale) / 2 + tx,
+            top: content.y + content.h / 2 - (content.h * scale) / 2 + ty,
+            width: Math.max(1, content.w * scale),
+            height: Math.max(1, content.h * scale),
           }}
         >
           {src ? (
             <img
               src={src}
               alt={label ?? 'Top view ortho'}
-              className={cn(
-                'pointer-events-none absolute inset-0 h-full w-full',
-                frame === 'cover' && 'object-cover',
-                frame === 'contain' && 'object-contain',
-                frame === 'square' && 'object-fill',
-              )}
+              className="pointer-events-none absolute inset-0 h-full w-full object-fill select-none"
               draggable={false}
+              decoding="async"
             />
           ) : (
             <div className="absolute inset-0 bg-[#d6d0c2]" />
           )}
 
           <svg
+            ref={svgRef}
             viewBox="0 0 1000 1000"
+            preserveAspectRatio="none"
             className="pointer-events-none absolute inset-0 h-full w-full"
-            preserveAspectRatio={
-              frame === 'cover' ? 'xMidYMid slice' : frame === 'contain' ? 'xMidYMid meet' : 'none'
-            }
+            shapeRendering="geometricPrecision"
+            textRendering="geometricPrecision"
           >
-            {zones.map((z) =>
-              z.chunks.map((chunk, i) =>
-                chunk.length >= 3 ? (
-                  <path
-                    key={`${z.id}-${i}`}
-                    d={footprintPath(chunk)}
-                    fill={z.active ? `${z.color}55` : `${z.color}28`}
-                    stroke={z.color}
-                    strokeWidth={z.active ? 5 : 3}
-                    strokeLinejoin="round"
-                  />
-                ) : null,
-              ),
-            )}
-            {zones.map((z) =>
-              z.label && z.labelAt ? (
-                <g key={`lbl-${z.id}`}>
-                  <rect
-                    x={z.labelAt[0] - 52}
-                    y={z.labelAt[1] - 14}
-                    width="104"
-                    height="28"
-                    rx="6"
-                    fill="rgba(15,23,42,0.82)"
-                  />
-                  <text
-                    x={z.labelAt[0]}
-                    y={z.labelAt[1] + 4}
-                    textAnchor="middle"
-                    fill="#fff"
-                    fontSize="11"
-                    fontWeight="700"
-                    fontFamily="Outfit, sans-serif"
-                  >
-                    {z.label}
-                  </text>
-                </g>
-              ) : null,
-            )}
+            {/* Parents under villas so unit boxes stay on top */}
+            {[...zones]
+              .sort((a, b) => {
+                const ap = a.variant === 'parent' ? 0 : 1
+                const bp = b.variant === 'parent' ? 0 : 1
+                return ap - bp
+              })
+              .map((z) =>
+                z.chunks.map((chunk, i) => {
+                  if (chunk.length < 3) return null
+                  const d = footprintPath(chunk)
+                  const active = Boolean(z.active)
+                  const parent = z.variant === 'parent'
+                  // Stroke widths in screen px (non-scaling) — stay crisp at any zoom
+                  const halo = parent ? (active ? 5 : 4) : active ? 4 : 3
+                  const ink = parent ? (active ? 2.75 : 2.25) : active ? 2.25 : 1.75
+                  return (
+                    <g key={`${z.id}-${i}`}>
+                      <path
+                        d={d}
+                        fill={
+                          parent
+                            ? active
+                              ? `${z.color}28`
+                              : `${z.color}14`
+                            : active
+                              ? `${z.color}38`
+                              : `${z.color}1f`
+                        }
+                        stroke="none"
+                      />
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke="rgba(255,255,255,0.95)"
+                        strokeWidth={halo}
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke={z.color}
+                        strokeWidth={ink}
+                        strokeDasharray={parent ? '8 5' : undefined}
+                        strokeLinejoin="round"
+                        strokeLinecap="round"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    </g>
+                  )
+                }),
+              )}
+
             {draftPoints && draftPoints.length >= 2 ? (
-              <polyline
-                points={draftPoints.map(([x, y]) => `${x},${y}`).join(' ')}
-                fill="none"
-                stroke="#fff"
-                strokeWidth={3}
-                strokeDasharray="8 5"
-              />
+              <g>
+                <polyline
+                  points={draftPoints.map(([x, y]) => `${x},${y}`).join(' ')}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.95)"
+                  strokeWidth={3.5}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+                <polyline
+                  points={draftPoints.map(([x, y]) => `${x},${y}`).join(' ')}
+                  fill="none"
+                  stroke="#38bdf8"
+                  strokeWidth={1.75}
+                  strokeDasharray="5 4"
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </g>
             ) : null}
-            {draftPoints?.map(([x, y], i) => (
-              <circle
-                key={i}
-                cx={x}
-                cy={y}
-                r={i === draftPoints.length - 1 ? 7 : 5}
-                fill="#38bdf8"
-                stroke="#fff"
-                strokeWidth={2}
-              />
-            ))}
+            {draftPoints?.map(([x, y], i) => {
+              const last = i === draftPoints.length - 1
+              return (
+                <circle
+                  key={i}
+                  cx={x}
+                  cy={y}
+                  r={last ? 5.5 : 4}
+                  fill="#0ea5e9"
+                  stroke="#fff"
+                  strokeWidth={1.5}
+                  vectorEffect="non-scaling-stroke"
+                />
+              )
+            })}
           </svg>
+
+          {/* HTML labels — stay sharp (SVG text + CSS zoom was soft) */}
+          {zones.map((z) => {
+            if (!z.label) return null
+            const chunk = z.chunks.find((c) => c.length >= 3)
+            if (!chunk) return null
+            let sx = 0
+            let sy = 0
+            for (const [x, y] of chunk) {
+              sx += x
+              sy += y
+            }
+            const lx = z.labelAt?.[0] ?? sx / chunk.length
+            const ly = z.labelAt?.[1] ?? sy / chunk.length
+            const parent = z.variant === 'parent'
+            return (
+              <div
+                key={`lbl-${z.id}`}
+                className="pointer-events-none absolute z-[5] -translate-x-1/2 -translate-y-1/2"
+                style={{
+                  left: `${(lx / 1000) * 100}%`,
+                  top: `${(ly / 1000) * 100}%`,
+                }}
+              >
+                <span
+                  className={cn(
+                    'block max-w-[140px] truncate rounded border px-1.5 py-0.5 text-center font-bold tracking-wide text-white shadow-sm',
+                    parent ? 'text-[10px] sm:text-[11px]' : 'text-[9px] sm:text-[10px]',
+                  )}
+                  style={{
+                    background: z.active ? 'rgba(15,23,42,0.94)' : 'rgba(15,23,42,0.82)',
+                    borderColor: z.color,
+                    boxShadow: `0 0 0 1px rgba(255,255,255,0.35), 0 1px 2px rgba(0,0,0,0.35)`,
+                    textShadow: '0 1px 0 rgba(0,0,0,0.45)',
+                  }}
+                  title={z.label}
+                >
+                  {z.label}
+                </span>
+              </div>
+            )
+          })}
         </div>
 
         {label ? (
@@ -317,14 +477,12 @@ export function OrthoZoneMap({
         </div>
       ) : null}
 
-      {!loading && src && interactive ? (
+      {!loading && src && (interactive || pickMode) ? (
         <div className="pointer-events-none absolute bottom-2 right-2 z-30 flex gap-1">
           <button
             type="button"
             className="pointer-events-auto rounded bg-white/90 px-1.5 py-0.5 text-[9px] font-semibold text-slate-600 shadow hover:bg-white"
-            onPointerDown={(e) => {
-              e.stopPropagation()
-            }}
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.preventDefault()
               e.stopPropagation()

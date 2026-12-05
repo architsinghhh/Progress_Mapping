@@ -22,7 +22,14 @@ import {
   synthesizeFloors,
   synthesizeProgress,
 } from '@/services/excel/loadSiteExcel'
-import type { ParsedPackage, ParsedVillaRow } from '@/services/excel/parseSiteWorkbook'
+import { enrichMissionsWithOrthos } from '@/features/comparison/orthoSource'
+import { buildInsightsFromExcel } from '@/services/excel/excelInsights'
+import { buildStatusSnapshotMissions } from '@/services/excel/excelSnapshots'
+import type {
+  ParsedPackage,
+  ParsedVillaRow,
+  SiteWorkbookParseResult,
+} from '@/services/excel/parseSiteWorkbook'
 import { insightUsesSurveyCompare, resolveInsightWorkspaceTab } from '@/shared/lib/insightRouting'
 import { loadWorkRemarks, saveWorkRemarks } from '@/shared/lib/workRemarks'
 
@@ -34,6 +41,9 @@ interface AppState {
   loading: boolean
   /** Portfolio loaded (builder + project cards) */
   portfolioReady: boolean
+  /** All builders (portfolio home) */
+  builders: Builder[]
+  /** Active builder context (portfolio drill-in or project’s builder) */
   builder: Builder | null
   projects: Project[]
   activeProjectId: string | null
@@ -42,6 +52,13 @@ interface AppState {
   /** True when current zones were loaded from an Excel workbook */
   zonesFromExcel: boolean
   excelLoadError: string | null
+  /** Latest workbook as-of label (e.g. 02 Nov 2026) */
+  excelAsOf: string | null
+  /** Prior progress column as-of when present */
+  excelBaselineAsOf: string | null
+  /** ISO timestamp when Excel was last fetched into the app */
+  excelLoadedAt: string | null
+  excelSheetName: string | null
   /** Villa rows from Sheet2 (North/South packages) — used in progress panel */
   excelVillas: ParsedVillaRow[]
   /** Sheet1 packages (lounge / club / roads / landscaping) */
@@ -72,6 +89,8 @@ interface AppState {
   pulseCriticalPath: boolean
   orthoFullscreen: boolean
   summaryOpen: boolean
+  /** Left workspace hamburger drawer (shared — header has two burger mounts). */
+  workspaceMenuOpen: boolean
   /** User-authored work remarks keyed by zone/floor/stage (persisted per project). */
   workRemarks: Record<string, string>
   loadPortfolio: () => Promise<void>
@@ -98,6 +117,7 @@ interface AppState {
   setPulseCriticalPath: (v: boolean) => void
   setOrthoFullscreen: (v: boolean) => void
   setSummaryOpen: (v: boolean) => void
+  setWorkspaceMenuOpen: (v: boolean) => void
   setWorkRemark: (key: string, text: string) => void
 }
 
@@ -117,11 +137,42 @@ function applyExcelZonesToProject(project: Project, zones: Zone[], asOf?: string
   }
 }
 
+function applyParsedExcel(project: Project, parsed: SiteWorkbookParseResult) {
+  const loadedAt = new Date().toISOString()
+  const excelAsOf = parsed.asOf?.trim() || null
+  const excelBaselineAsOf = parsed.baselineAsOf?.trim() || null
+  const projectNext = applyExcelZonesToProject(project, parsed.zones, parsed.asOf)
+  const missions = enrichMissionsWithOrthos(
+    buildStatusSnapshotMissions({
+      baselineAsOf: parsed.baselineAsOf,
+      asOf: parsed.asOf,
+    }),
+    project.id,
+  )
+  const insights = buildInsightsFromExcel(parsed.zones, parsed.villas)
+  return {
+    project: projectNext,
+    zones: parsed.zones,
+    villas: parsed.villas,
+    packages: parsed.packages,
+    missions,
+    insights,
+    excelAsOf,
+    excelBaselineAsOf,
+    excelLoadedAt: loadedAt,
+    excelSheetName: parsed.sheetName || null,
+  }
+}
+
 const emptyWorkspace = {
   project: null as Project | null,
   zones: [] as Zone[],
   zonesFromExcel: false,
   excelLoadError: null as string | null,
+  excelAsOf: null as string | null,
+  excelBaselineAsOf: null as string | null,
+  excelLoadedAt: null as string | null,
+  excelSheetName: null as string | null,
   excelVillas: [] as ParsedVillaRow[],
   excelPackages: [] as ParsedPackage[],
   selectedZoneId: '',
@@ -149,6 +200,7 @@ const emptyWorkspace = {
   pulseCriticalPath: false,
   orthoFullscreen: false,
   summaryOpen: false,
+  workspaceMenuOpen: true,
   workRemarks: {} as Record<string, string>,
   ready: false,
 }
@@ -157,6 +209,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   ...emptyWorkspace,
   loading: false,
   portfolioReady: false,
+  builders: [],
   builder: null,
   projects: [],
   activeProjectId: null,
@@ -164,9 +217,13 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   loadPortfolio: async () => {
     set({ loading: true })
-    const [builder, projects] = await Promise.all([projectApi.getBuilder(), projectApi.listProjects()])
+    const [builders, projects] = await Promise.all([
+      projectApi.listBuilders(),
+      projectApi.listProjects(),
+    ])
     set({
-      builder,
+      builders,
+      builder: builders[0] ?? null,
       projects,
       portfolioReady: true,
       loading: false,
@@ -177,9 +234,9 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   openProject: async (projectId) => {
     set({ loading: true, ready: false, activeProjectId: projectId, excelLoadError: null })
-    const needPortfolio = get().projects.length === 0
+    const needPortfolio = get().projects.length === 0 || get().builders.length === 0
     const portfolioPromise = needPortfolio
-      ? Promise.all([projectApi.getBuilder(), projectApi.listProjects()])
+      ? Promise.all([projectApi.listBuilders(), projectApi.listProjects()])
       : Promise.resolve(null)
     const [portfolio, project, zones, missions, terrain, snapshots, insights, comparisons, forecasts, volumes] =
       await Promise.all([
@@ -195,24 +252,44 @@ export const useAppStore = create<AppState>((set, get) => ({
         projectApi.getVolumeDiffs(projectId),
       ])
     if (portfolio) {
-      const [builder, projects] = portfolio
-      set({ builder, projects, portfolioReady: true })
+      const [builders, projects] = portfolio
+      const activeBuilder =
+        builders.find((b) => b.id === project.builderId) ?? builders[0] ?? null
+      set({ builders, builder: activeBuilder, projects, portfolioReady: true })
+    } else {
+      const builders = get().builders
+      const activeBuilder =
+        builders.find((b) => b.id === project.builderId) ?? get().builder
+      if (activeBuilder) set({ builder: activeBuilder })
     }
 
     let nextProject = project
     let nextZones = zones
     let nextVillas: ParsedVillaRow[] = []
     let nextPackages: ParsedPackage[] = []
+    let nextMissions = missions
+    let nextInsights = insights
     let zonesFromExcel = false
     let excelLoadError: string | null = null
+    let excelAsOf: string | null = null
+    let excelBaselineAsOf: string | null = null
+    let excelLoadedAt: string | null = null
+    let excelSheetName: string | null = null
     const excelUrl = project.excelSource ?? excelSourceForProject(projectId)
     if (excelUrl) {
       try {
         const parsed = await loadSiteExcelFromUrl(excelUrl)
-        nextZones = parsed.zones
-        nextVillas = parsed.villas
-        nextPackages = parsed.packages
-        nextProject = applyExcelZonesToProject(project, parsed.zones, parsed.asOf)
+        const applied = applyParsedExcel(project, parsed)
+        nextZones = applied.zones
+        nextVillas = applied.villas
+        nextPackages = applied.packages
+        nextProject = applied.project
+        nextMissions = applied.missions
+        nextInsights = applied.insights
+        excelAsOf = applied.excelAsOf
+        excelBaselineAsOf = applied.excelBaselineAsOf
+        excelLoadedAt = applied.excelLoadedAt
+        excelSheetName = applied.excelSheetName
         zonesFromExcel = true
       } catch (e) {
         excelLoadError = e instanceof Error ? e.message : 'Failed to load Excel'
@@ -220,7 +297,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
 
     const selectedZoneId = nextZones[0]?.id ?? ''
-    const last = Math.max(0, missions.length - 1)
+    const last = Math.max(0, nextMissions.length - 1)
     let progress: ProgressItem[]
     let floors: FloorComparison[]
     if (zonesFromExcel && nextZones[0]) {
@@ -237,14 +314,18 @@ export const useAppStore = create<AppState>((set, get) => ({
       zones: nextZones,
       zonesFromExcel,
       excelLoadError,
+      excelAsOf,
+      excelBaselineAsOf,
+      excelLoadedAt,
+      excelSheetName,
       excelVillas: nextVillas,
       excelPackages: nextPackages,
       selectedZoneId,
       progress,
-      missions,
+      missions: nextMissions,
       terrain,
       snapshots,
-      insights,
+      insights: nextInsights,
       comparisons,
       floors,
       forecasts,
@@ -312,17 +393,29 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ loading: true, excelLoadError: null })
     try {
       const parsed = await loadSiteExcelFromUrl(url)
-      const nextProject = applyExcelZonesToProject(project, parsed.zones, parsed.asOf)
-      const selectedZoneId = parsed.zones[0]?.id ?? ''
+      const applied = applyParsedExcel(project, parsed)
+      const selectedZoneId = applied.zones[0]?.id ?? ''
+      const last = Math.max(0, applied.missions.length - 1)
       set({
-        project: nextProject,
-        zones: parsed.zones,
+        project: applied.project,
+        zones: applied.zones,
         zonesFromExcel: true,
-        excelVillas: parsed.villas,
-        excelPackages: parsed.packages,
+        excelAsOf: applied.excelAsOf,
+        excelBaselineAsOf: applied.excelBaselineAsOf,
+        excelLoadedAt: applied.excelLoadedAt,
+        excelSheetName: applied.excelSheetName,
+        excelVillas: applied.villas,
+        excelPackages: applied.packages,
+        missions: applied.missions,
+        insights: applied.insights,
         selectedZoneId,
-        progress: parsed.zones[0] ? synthesizeProgress(parsed.zones[0], parsed.packages) : [],
-        floors: parsed.zones[0] ? synthesizeFloors(parsed.zones[0]) : [],
+        progress: applied.zones[0]
+          ? synthesizeProgress(applied.zones[0], applied.packages)
+          : [],
+        floors: applied.zones[0] ? synthesizeFloors(applied.zones[0]) : [],
+        activeMissionIndex: last,
+        compareThenIndex: 0,
+        compareNowIndex: last,
         loading: false,
       })
     } catch (e) {
@@ -339,17 +432,29 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ loading: true, excelLoadError: null })
     try {
       const parsed = await loadSiteExcelFromFile(file)
-      const nextProject = applyExcelZonesToProject(project, parsed.zones, parsed.asOf)
-      const selectedZoneId = parsed.zones[0]?.id ?? ''
+      const applied = applyParsedExcel(project, parsed)
+      const selectedZoneId = applied.zones[0]?.id ?? ''
+      const last = Math.max(0, applied.missions.length - 1)
       set({
-        project: nextProject,
-        zones: parsed.zones,
+        project: applied.project,
+        zones: applied.zones,
         zonesFromExcel: true,
-        excelVillas: parsed.villas,
-        excelPackages: parsed.packages,
+        excelAsOf: applied.excelAsOf,
+        excelBaselineAsOf: applied.excelBaselineAsOf,
+        excelLoadedAt: applied.excelLoadedAt,
+        excelSheetName: applied.excelSheetName,
+        excelVillas: applied.villas,
+        excelPackages: applied.packages,
+        missions: applied.missions,
+        insights: applied.insights,
         selectedZoneId,
-        progress: parsed.zones[0] ? synthesizeProgress(parsed.zones[0], parsed.packages) : [],
-        floors: parsed.zones[0] ? synthesizeFloors(parsed.zones[0]) : [],
+        progress: applied.zones[0]
+          ? synthesizeProgress(applied.zones[0], applied.packages)
+          : [],
+        floors: applied.zones[0] ? synthesizeFloors(applied.zones[0]) : [],
+        activeMissionIndex: last,
+        compareThenIndex: 0,
+        compareNowIndex: last,
         loading: false,
       })
     } catch (e) {
@@ -421,6 +526,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   setPulseCriticalPath: (v) => set({ pulseCriticalPath: v }),
   setOrthoFullscreen: (v) => set({ orthoFullscreen: v }),
   setSummaryOpen: (v) => set({ summaryOpen: v }),
+  setWorkspaceMenuOpen: (v) => set({ workspaceMenuOpen: v }),
   setWorkRemark: (key, text) => {
     const projectId = get().activeProjectId
     const trimmed = text.trim()

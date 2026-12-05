@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { driveModelPlugin, readDriveModelEnv } from './vite-plugin-drive-model.ts'
+import { zoneFootprintsPlugin } from './vite-plugin-zone-footprints.ts'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
 
@@ -21,6 +22,7 @@ export default defineConfig(({ mode }) => {
         fileIdOrUrl: drive.fileIdOrUrl,
         apiKey: drive.apiKey,
       }),
+      zoneFootprintsPlugin(root),
       {
         name: 'plans-pdf-404',
         configureServer(server) {
@@ -50,6 +52,15 @@ export default defineConfig(({ mode }) => {
     },
     optimizeDeps: {
       include: ['three', '@react-three/fiber', '@react-three/drei', 'recharts'],
+    },
+    server: {
+      watch: {
+        // Zone JSON is published into public/ on Save — ignore so Vite doesn't full-reload
+        ignored: [
+          '**/public/Projects/**/zones/villa-footprints.json',
+          '**/public/Projects/**/zones/model-footprints.json',
+        ],
+      },
     },
   }
 })

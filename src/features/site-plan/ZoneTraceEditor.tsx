@@ -20,9 +20,16 @@ type ZoneTraceEditorProps = {
   open: boolean
   onClose: () => void
   stageId?: string
+  /** Survey ortho URL — when set, trace on that image instead of GLB nadir. */
+  imageSrc?: string | null
 }
 
-export function ZoneTraceEditor({ open, onClose, stageId = 'final' }: ZoneTraceEditorProps) {
+export function ZoneTraceEditor({
+  open,
+  onClose,
+  stageId = 'final',
+  imageSrc = null,
+}: ZoneTraceEditorProps) {
   const zones = useAppStore((s) => s.zones)
   const [drafts, setDrafts] = useState<ZoneFootprint[]>(() => getActiveFootprints())
   const [activeZoneId, setActiveZoneId] = useState(zones[0]?.id ?? 'zone_a')
@@ -31,9 +38,23 @@ export function ZoneTraceEditor({ open, onClose, stageId = 'final' }: ZoneTraceE
 
   useEffect(() => {
     if (!open) return
-    const next = getActiveFootprints()
+    const saved = getActiveFootprints()
+    const byId = new Map(saved.map((f) => [f.zoneId, f]))
+    // Seed a draft for every project zone (Sage North/South, villas packages, etc.).
+    const next =
+      zones.length > 0
+        ? zones.map((z, i) => {
+            const hit = byId.get(z.id)
+            if (hit) return hit
+            return {
+              zoneId: z.id,
+              chunks: [[] as Point2[]],
+              labelAt: { x: 200 + (i % 5) * 120, y: 220 + Math.floor(i / 5) * 140 },
+            }
+          })
+        : saved
     setDrafts(next)
-    const zid = zones[0]?.id ?? 'zone_a'
+    const zid = zones[0]?.id ?? next[0]?.zoneId ?? 'zone_a'
     setActiveZoneId(zid)
     const fp = next.find((f) => f.zoneId === zid)
     setActiveChunkIdx(Math.max(0, (fp?.chunks.length ?? 1) - 1))
@@ -85,9 +106,11 @@ export function ZoneTraceEditor({ open, onClose, stageId = 'final' }: ZoneTraceE
     <div className="fixed inset-0 z-[90] flex flex-col bg-slate-950/95 text-white">
       <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
         <div>
-          <p className="font-display text-sm font-bold">Trace zone outlines</p>
+          <p className="font-display text-sm font-bold">Trace zones / villas</p>
           <p className="text-[10px] text-white/55">
-            Same still as Overview · scroll zoom · drag pan · click to place points
+            {imageSrc
+              ? 'Survey ortho · pick a zone · click corners of each pad / villa · Save'
+              : 'Same still as Overview · scroll zoom · drag pan · click to place points'}
           </p>
         </div>
         <button type="button" className="rounded-lg bg-white/10 p-2 hover:bg-white/20" onClick={onClose}>
@@ -212,8 +235,10 @@ export function ZoneTraceEditor({ open, onClose, stageId = 'final' }: ZoneTraceE
         <div className="relative min-h-[320px] min-w-0 flex-1 overflow-hidden rounded-xl border border-white/10">
           <OrthoZoneMap
             stageId={stageId}
-            label="Stage 6 · trace"
+            imageSrc={imageSrc}
+            label={imageSrc ? 'Survey ortho · trace' : 'Stage · trace'}
             className="absolute inset-0"
+            frame={imageSrc ? 'contain' : 'square'}
             zones={overlayZones}
             draftPoints={activeChunk}
             onMapClick={onMapClick}

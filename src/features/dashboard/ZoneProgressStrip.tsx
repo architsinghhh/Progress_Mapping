@@ -1,11 +1,13 @@
-import { useRef } from 'react'
 import { motion } from 'framer-motion'
-import { FileSpreadsheet, RefreshCw, Upload } from 'lucide-react'
 import type { Zone } from '@/entities/types'
 import { useAppStore } from '@/store/appStore'
 import { ScheduleLegend } from '@/shared/ui/ScheduleLegend'
 import { cn, statusLabel } from '@/shared/lib/utils'
 import { missionFactor, scaleZoneForMission } from '@/shared/lib/missionScale'
+import {
+  isBaselineExcelSnapshot,
+  zonesForExcelSnapshot,
+} from '@/services/excel/excelSnapshots'
 import { zoneRemarkKey } from '@/shared/lib/workRemarks'
 
 /** One clear sentence on what work looks like in this zone right now. */
@@ -73,15 +75,16 @@ export function ZoneProgressStrip() {
   const whatIfActive = useAppStore((s) => s.whatIfActive)
   const pulseCriticalPath = useAppStore((s) => s.pulseCriticalPath)
   const workRemarks = useAppStore((s) => s.workRemarks)
-  const project = useAppStore((s) => s.project)
   const zonesFromExcel = useAppStore((s) => s.zonesFromExcel)
   const excelLoadError = useAppStore((s) => s.excelLoadError)
-  const reloadZonesFromExcel = useAppStore((s) => s.reloadZonesFromExcel)
-  const importZonesFromExcelFile = useAppStore((s) => s.importZonesFromExcelFile)
-  const fileRef = useRef<HTMLInputElement>(null)
-
+  const excelVillas = useAppStore((s) => s.excelVillas)
   const factor = missionFactor(activeMissionIndex, missions.length)
-  const scaled = zones.map((z) => {
+  const baselineSnap = zonesFromExcel && isBaselineExcelSnapshot(missions, activeMissionIndex)
+  const sourceZones = zonesFromExcel
+    ? zonesForExcelSnapshot(zones, excelVillas, baselineSnap)
+    : zones
+  const scaled = sourceZones.map((z) => {
+    if (zonesFromExcel) return z
     let s = scaleZoneForMission(z, factor)
     if (whatIfActive && z.id === 'zone_a') {
       s = {
@@ -101,53 +104,10 @@ export function ZoneProgressStrip() {
     setWorkspaceTab('progress')
   }
 
-  const canExcel = Boolean(project)
-
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <ScheduleLegend />
-        {canExcel ? (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {zonesFromExcel ? (
-              <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
-                <FileSpreadsheet className="size-3" />
-                From Excel
-              </span>
-            ) : null}
-            {project?.excelSource ? (
-              <button
-                type="button"
-                className="pdf-viewer__icon-btn inline-flex items-center gap-1 text-[10px] font-semibold"
-                title="Reload zones from project workbook"
-                onClick={() => void reloadZonesFromExcel()}
-              >
-                <RefreshCw className="size-3.5" />
-                Reload
-              </button>
-            ) : null}
-            <button
-              type="button"
-              className="pdf-viewer__icon-btn inline-flex items-center gap-1 text-[10px] font-semibold"
-              title="Import a Sheet2 workbook"
-              onClick={() => fileRef.current?.click()}
-            >
-              <Upload className="size-3.5" />
-              Import Excel
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".xlsx,.xls"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                e.target.value = ''
-                if (f) void importZonesFromExcelFile(f)
-              }}
-            />
-          </div>
-        ) : null}
       </div>
       {excelLoadError ? (
         <p className="text-[11px] font-medium text-rose-600">{excelLoadError}</p>

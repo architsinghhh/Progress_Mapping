@@ -13,8 +13,12 @@ import {
 import { OrthoCompareSideBySide, OrthoCompareSlider } from '@/features/comparison/OrthoComparePair'
 import { DemCompareSideBySide, DemCompareSlider } from '@/features/comparison/DemComparePair'
 import { demUrlForMission } from '@/features/comparison/demSource'
+import {
+  hasSurveyOrthos,
+  orthoUrlForMissionDate,
+} from '@/features/comparison/orthoSource'
+import { OrthoStillSideBySide, OrthoStillSlider } from '@/features/comparison/OrthoStillPair'
 import { modelStageForMission } from '@/entities/constructionStages'
-import { AerialMetaBar } from '@/shared/ui/AerialMetaBar'
 import { formatMonthYear } from '@/shared/lib/utils'
 import type { Project } from '@/entities/types'
 
@@ -109,7 +113,14 @@ export function ComparisonPanel() {
     thenMission && nowMission ? Math.max(0, nowMission.dayOffset - thenMission.dayOffset) : 0
   const hasCapture = Boolean(project?.hasSiteCapture)
   const siteKind: SiteKind = project?.type ?? 'township'
-  const useMockOrtho = !hasCapture
+  const surveyOrthos = hasSurveyOrthos(project?.id)
+  const useMockOrtho = !hasCapture && !surveyOrthos
+  const thenOrthoSrc = surveyOrthos
+    ? orthoUrlForMissionDate(project?.id, thenMission?.date)
+    : null
+  const nowOrthoSrc = surveyOrthos
+    ? orthoUrlForMissionDate(project?.id, nowMission?.date)
+    : null
   const thenDemSrc = demUrlForMission({
     missionIndex: compareThenIndex,
     modelStageId: thenMission?.modelStageId,
@@ -257,7 +268,6 @@ export function ComparisonPanel() {
             </span>
           </div>
         </div>
-        <AerialMetaBar mission={nowMission} tone="light" />
       </div>
 
       {changeCues.length > 0 && (
@@ -276,7 +286,24 @@ export function ComparisonPanel() {
         </div>
       )}
 
-      {surveyMode === 'ortho' && viewLayout === 'side' && hasCapture ? (
+      {surveyMode === 'ortho' && viewLayout === 'slider' && surveyOrthos ? (
+        <OrthoStillSlider
+          thenSrc={thenOrthoSrc}
+          nowSrc={nowOrthoSrc}
+          sliderPosition={sliderPosition}
+          onSliderPosition={setSliderPosition}
+          thenLabel={labels.before}
+          nowLabel={labels.after}
+          rangeLabel={`${thenMission?.label ?? 'Then'} → ${nowMission?.label ?? 'Now'}`}
+        />
+      ) : surveyMode === 'ortho' && viewLayout === 'side' && surveyOrthos ? (
+        <OrthoStillSideBySide
+          thenSrc={thenOrthoSrc}
+          nowSrc={nowOrthoSrc}
+          thenLabel={labels.before}
+          nowLabel={labels.after}
+        />
+      ) : surveyMode === 'ortho' && viewLayout === 'side' && hasCapture ? (
         <OrthoCompareSideBySide
           thenStageId={modelStageForMission(compareThenIndex, thenMission?.modelStageId)}
           nowStageId={modelStageForMission(compareNowIndex, nowMission?.modelStageId)}
@@ -312,9 +339,13 @@ export function ComparisonPanel() {
       ) : (
         <div
           ref={trackRef}
-          className="compare-frame min-h-[480px] flex-1 touch-none"
+          className="compare-frame min-h-[min(70vh,640px)] flex-1 touch-none"
           onPointerDown={(e) => {
             if (e.button !== 0) return
+            // Don’t steal clicks from Reset / other controls inside the frame.
+            if ((e.target as Element | null)?.closest?.('button, a, input, select, label')) return
+            // Ortho pan owns the image surface; only the handle strip starts a wipe.
+            if (!(e.target as Element | null)?.closest?.('.compare-handle')) return
             draggingRef.current = true
             e.currentTarget.setPointerCapture(e.pointerId)
             moveSliderTo(e.clientX)
@@ -370,20 +401,9 @@ export function ComparisonPanel() {
           <div className="compare-tag left-2">{labels.before}</div>
           <div className="compare-tag right-2">{labels.after}</div>
 
-          <div className="absolute right-3 bottom-14 z-30 max-w-[70%]">
-            <AerialMetaBar mission={nowMission} />
-          </div>
-
-          <div className="absolute bottom-3 left-3 right-3 z-30 flex items-center justify-between text-[11px] font-semibold text-white/90">
+          <div className="absolute bottom-3 left-3 z-30 text-[11px] font-semibold text-white/90">
             <span className="rounded-md bg-slate-900/55 px-2.5 py-1.5 backdrop-blur">
               {thenMission?.label} → {nowMission?.label}
-            </span>
-            <span className="rounded-md bg-slate-900/55 px-2.5 py-1.5 backdrop-blur">
-              {hasCapture
-                ? surveyMode === 'dem'
-                  ? 'DEM stills · drag slider'
-                  : 'Drag slider · any mission pair'
-                : 'Mock ortho · demo site (no GLB)'}
             </span>
           </div>
         </div>

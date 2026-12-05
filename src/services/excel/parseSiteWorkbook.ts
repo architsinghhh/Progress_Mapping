@@ -56,7 +56,10 @@ export type SiteWorkbookParseResult = {
   villas: ParsedVillaRow[]
   /** Sheet1 packages (lounge, club, roads, landscaping, …) */
   packages: ParsedPackage[]
+  /** Latest workbook as-of (current progress column / summary) */
   asOf?: string
+  /** Prior progress column as-of when present (status snapshot) */
+  baselineAsOf?: string
   sheetName: string
 }
 
@@ -240,6 +243,169 @@ export function isVillaProgressAnalysisSheet(rows: unknown[][]): boolean {
   )
 }
 
+/** Detect By the Waters style Sheet1: Villa No. + Remark (blocks A–M / Services). */
+export function isByTheWatersVillaSheet(rows: unknown[][]): boolean {
+  const header = (rows[0] ?? []).map((c) => cellStr(c).toLowerCase().replace(/\./g, ''))
+  const joined = header.join('|')
+  if (!(joined.includes('villa no') || joined.includes('villa'))) return false
+  if (joined.includes('schedule status') || joined.includes('current progress')) return false
+  // Prefer remark-led sheets; also accept when first data row looks like A-01 / B-02
+  const sample = cellStr(rows[1]?.[0] ?? '')
+  return joined.includes('remark') || /^[A-Z]-\d+/i.test(sample) || /^services/i.test(sample)
+}
+
+/**
+ * Infer rough % / status from site remark text using the standard villa weightage stages.
+ * Empty remark → not started (0%).
+ */
+function progressFromRemark(remark: string): { pct: number; status: string } {
+  const t = remark.toLowerCase().replace(/\s+/g, ' ').trim()
+  if (!t) return { pct: 0, status: 'Not Started' }
+
+  if (/construction completed|handover|100%|fully completed/.test(t) && !/in progress/.test(t)) {
+    return { pct: 100, status: 'Completed' }
+  }
+  if (/external landscaping|handover works/.test(t)) return { pct: 96, status: 'In Progress' }
+  if (/first floor.*(finish|superstructure)|internal\/external finishing/.test(t)) {
+    return { pct: 92, status: 'In Progress' }
+  }
+  if (/first floor slab completed|1st floor slab completed/.test(t)) {
+    return { pct: 76, status: 'In Progress' }
+  }
+  if (/sajja|canopy.*steel|first floor.*reinforcement/.test(t)) {
+    return { pct: 72, status: 'In Progress' }
+  }
+  if (/first floor.*shutter|1st floor.*formwork/.test(t)) {
+    return { pct: 64, status: 'In Progress' }
+  }
+  if (/ground\s*&\s*1st floor frame|ground and 1st floor frame|frame work completed/.test(t)) {
+    return { pct: 64, status: 'In Progress' }
+  }
+  if (/ground floor.*(slab|rcc slab|concreting|deshutter)/.test(t)) {
+    return { pct: 59, status: 'In Progress' }
+  }
+  if (/ground floor.*(electrical|conduit)/.test(t)) return { pct: 44, status: 'In Progress' }
+  if (/ground floor.*reinforcement/.test(t)) return { pct: 40, status: 'In Progress' }
+  if (/ground floor.*shutter|ground floor.*formwork/.test(t)) {
+    return { pct: 32, status: 'In Progress' }
+  }
+  if (/column casting|ground floor.*column|plinth/.test(t)) {
+    return { pct: 27, status: 'In Progress' }
+  }
+  if (/footing|foundation pcc|foundation/.test(t)) return { pct: 18, status: 'In Progress' }
+  if (/excavation|site preparation|backfill|ground leveling/.test(t)) {
+    return { pct: 7, status: 'In Progress' }
+  }
+  if (/wall steel|chajja|curing|shuttering|stirrup|casting/.test(t)) {
+    return { pct: 50, status: 'In Progress' }
+  }
+  return { pct: 15, status: 'In Progress' }
+}
+
+function blockSectionFromVilla(villa: string): string {
+  const v = villa.trim()
+  if (/^services/i.test(v)) return 'Services'
+  const m = v.match(/^([A-Za-z]+)\b/)
+  if (m) return `Block ${m[1].toUpperCase()}`
+  return 'Other'
+}
+
+/**
+ * Parse By the Waters Sheet1 (Villa No. + Remark) into block zones + villa rows.
+ * Sheet2 weightage matrix is optional context only.
+ */
+export function parseByTheWatersVillaSheet(
+  rows: unknown[][],
+  sheetName: string,
+  asOfHint?: string,
+): SiteWorkbookParseResult {
+  const grid = rows.map((r) => (Array.isArray(r) ? r : []))
+  const header = (grid[0] ?? []).map((c) => cellStr(c).toLowerCase().replace(/\./g, ''))
+  const villaCol = header.findIndex((h) => h.includes('villa'))
+  const remarkCol = header.findIndex((h) => h.includes('remark'))
+  const vIdx = villaCol >= 0 ? villaCol : 0
+  const rIdx = remarkCol >= 0 ? remarkCol : 1
+
+  const villas: ParsedVillaRow[] = []
+  for (let i = 1; i < grid.length; i++) {
+    const row = grid[i]
+    const wing = cellStr(row[vIdx])
+    if (!wing) continue
+    const remark = cellStr(row[rIdx])
+    const { pct, status } = progressFromRemark(remark)
+    const section = blockSectionFromVilla(wing)
+    villas.push({
+      wing,
+      section,
+      actualPct: pct,
+      committedPct: null,
+      status: remark ? `${status} · ${remark}` : status,
+      actualTimeToDeliveryMonths: null,
+      timeToDeliveryMonths: null,
+      delayedPct: null,
+      delayMonths: null,
+    })
+  }
+
+  const bySection = new Map<string, ParsedVillaRow[]>()
+  for (const v of villas) {
+    const key = normKey(v.section)
+    const list = bySection.get(key) ?? []
+    list.push(v)
+    bySection.set(key, list)
+  }
+
+  const homeZoneNames = [...new Set(villas.map((v) => v.section))]
+  // Prefer letter blocks first, Services last
+  homeZoneNames.sort((a, b) => {
+    if (a === 'Services') return 1
+    if (b === 'Services') return -1
+    return a.localeCompare(b)
+  })
+
+  const zones: Zone[] = homeZoneNames.map((name, i) => {
+    const sectionRows = bySection.get(normKey(name)) ?? []
+    const active = sectionRows.filter((v) => v.actualPct > 0)
+    const pct = sectionRows.length
+      ? Math.round(sectionRows.reduce((s, v) => s + v.actualPct, 0) / sectionRows.length)
+      : 0
+    const completed = sectionRows.filter((v) => v.actualPct >= 95).length
+    const notStarted = sectionRows.filter((v) => v.actualPct <= 0).length
+    const inProgress = sectionRows.length - completed - notStarted
+    let status: ScheduleStatus = 'not_started'
+    if (completed === sectionRows.length && sectionRows.length) status = 'completed'
+    else if (active.length) status = pct < 25 && inProgress > 0 ? 'behind' : statusFromLabel('', pct)
+    // Sparse remarks: treat active early works as on_track unless clearly lagging
+    if (inProgress > 0 && pct >= 7) status = status === 'not_started' ? 'on_track' : status
+
+    const layout = layoutZone(i, homeZoneNames.length)
+    return {
+      id: slugId(name),
+      code: codeFromName(name, i),
+      name,
+      type:
+        name === 'Services'
+          ? `Amenities · ${sectionRows.length} blocks`
+          : `Villas · ${sectionRows.length} plots`,
+      color: ZONE_COLORS[i % ZONE_COLORS.length],
+      overallProgress: pct,
+      scheduleStatus: status,
+      remark: `Excel · avg ${pct}% · ${inProgress} active · ${completed} done · ${notStarted} not started`,
+      floorsPlanned: 0,
+      floorsComplete: 0,
+      ...layout,
+    }
+  })
+
+  return {
+    zones,
+    villas,
+    packages: [],
+    asOf: asOfHint,
+    sheetName,
+  }
+}
+
 /**
  * Parse The_Sage_by_Repose_Villa_Progress.xlsx style Analysis sheet.
  * Columns: Zone, Villa No, Committed/Actual Start, Committed/Revised Completion,
@@ -275,9 +441,12 @@ export function parseVillaProgressAnalysis(
   const milestoneCol = col('milestone')
   const remarkCol = col('status on', 'remarks')
 
+  const baselineHeader = baselineCol >= 0 ? header[baselineCol] : ''
+  const currentHeader = currentCol >= 0 ? header[currentCol] : ''
+  const baselineAsOf = extractLooseDateLabel(baselineHeader)
   const asOf =
     asOfHint ??
-    header.find((h) => /current progress/i.test(h))?.replace(/.*?(\d{1,2}\s*\w+\s*\d{2,4}).*/, '$1') ??
+    extractLooseDateLabel(currentHeader) ??
     undefined
 
   const villas: ParsedVillaRow[] = []
@@ -353,7 +522,25 @@ export function parseVillaProgressAnalysis(
     }
   })
 
-  return { zones, villas, packages: [], asOf, sheetName }
+  return { zones, villas, packages: [], asOf, baselineAsOf, sheetName }
+}
+
+/** Pull a human date fragment from a column title like "Current Progress 02 Nov 26". */
+function extractLooseDateLabel(header: string): string | undefined {
+  const m = header.match(/(\d{1,2})[-\s/]*([A-Za-z]{3,9})[-\s/]*(\d{2,4})/)
+  if (!m) return undefined
+  const months: Record<string, number> = {
+    jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3,
+    apr: 4, april: 4, may: 5, jun: 6, june: 6, jul: 7, july: 7,
+    aug: 8, august: 8, sep: 9, sept: 9, september: 9,
+    oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12,
+  }
+  const mo = months[m[2].toLowerCase()]
+  if (!mo) return `${m[1]} ${m[2]} ${m[3]}`
+  let y = Number(m[3])
+  if (y < 100) y += 2000
+  const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][mo - 1]
+  return `${Number(m[1])} ${mon} ${y}`
 }
 
 /**

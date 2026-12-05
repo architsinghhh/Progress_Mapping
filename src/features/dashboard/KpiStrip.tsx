@@ -4,6 +4,11 @@ import { Activity, AlertTriangle, CalendarClock, X } from 'lucide-react'
 import { useAppStore } from '@/store/appStore'
 import { missionFactor, scaleZoneForMission } from '@/shared/lib/missionScale'
 import { cn } from '@/shared/lib/utils'
+import {
+  isBaselineExcelSnapshot,
+  isExcelStatusSnapshotMission,
+  zonesForExcelSnapshot,
+} from '@/services/excel/excelSnapshots'
 import { SiteProgressBreakdown } from '@/features/dashboard/SiteProgressBreakdown'
 
 type OpenPanel = 'progress' | 'variance' | null
@@ -17,13 +22,18 @@ export function KpiStrip() {
   const whatIfActive = useAppStore((s) => s.whatIfActive)
   const toggleWhatIf = useAppStore((s) => s.toggleWhatIf)
   const selectZone = useAppStore((s) => s.selectZone)
+  const zonesFromExcel = useAppStore((s) => s.zonesFromExcel)
+  const excelVillas = useAppStore((s) => s.excelVillas)
   const [openPanel, setOpenPanel] = useState<OpenPanel>(null)
 
   const factor = missionFactor(activeMissionIndex, missions.length)
-  const scaled = useMemo(
-    () => zones.map((z) => scaleZoneForMission(z, factor)),
-    [zones, factor],
-  )
+  const baselineSnap = zonesFromExcel && isBaselineExcelSnapshot(missions, activeMissionIndex)
+  const scaled = useMemo(() => {
+    if (zonesFromExcel) {
+      return zonesForExcelSnapshot(zones, excelVillas, baselineSnap)
+    }
+    return zones.map((z) => scaleZoneForMission(z, factor))
+  }, [zones, factor, zonesFromExcel, excelVillas, baselineSnap])
   const avg = scaled.length
     ? Math.round(scaled.reduce((s, z) => s + z.overallProgress, 0) / scaled.length)
     : 0
@@ -40,6 +50,7 @@ export function KpiStrip() {
   const totalAcres = project?.totalAreaAcres ?? 0
   const displayBehind = whatIfActive ? Math.max(0, behind - 1) : behind
   const displayAvg = whatIfActive ? Math.min(100, avg + 4) : avg
+  const statusSnap = isExcelStatusSnapshotMission(mission)
 
   return (
     <div className="kpi-shell">
@@ -56,7 +67,11 @@ export function KpiStrip() {
             <span className="kpi-tile__label">Site progress</span>
             <span className="kpi-tile__value">{displayAvg}%</span>
             <span className="kpi-tile__meta">
-              {whatIfActive ? 'What-if +4 pts' : `Survey day ${mission?.dayOffset ?? 0}`}
+              {whatIfActive
+                ? 'What-if +4 pts'
+                : statusSnap
+                  ? mission?.label ?? 'Status snapshot'
+                  : `Survey day ${mission?.dayOffset ?? 0}`}
             </span>
           </span>
           <span className="kpi-tile__action">View breakdown</span>

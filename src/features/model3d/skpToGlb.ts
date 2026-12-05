@@ -4,6 +4,7 @@
  */
 
 import { buildScene, toGLB } from 'openskp'
+import { SAGE_CLUBHOUSE_SKP } from '@/services/projects/projectAssets'
 
 const sessionGlb = new Map<string, ArrayBuffer>()
 const inFlight = new Map<string, Promise<ArrayBuffer>>()
@@ -88,8 +89,8 @@ export function skpAssetsForProject(projectId: string | undefined): SkpAsset[] {
       {
         id: 'sage_clubhouse',
         label: 'Clubhouse',
-        url: '/Sage/clubhouse%203D.skp',
-        notes: 'From public/Sage — converted in browser for viewing',
+        url: SAGE_CLUBHOUSE_SKP,
+        notes: 'Projects / Suryam / The Sage / models',
       },
     ]
   }

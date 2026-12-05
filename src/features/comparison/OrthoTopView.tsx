@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { createGltfLoader } from '@/features/model3d/createGltfLoader'
 import { cn } from '@/shared/lib/utils'
 import { driveModelUrlForStage, fetchModelIndex } from '@/features/model3d/modelSource'
 
@@ -214,7 +214,7 @@ async function captureOrthoTopViewUnqueued(stageId: string, size: number): Promi
   scene.add(sun)
 
   const root = await new Promise<THREE.Object3D>((resolve, reject) => {
-    new GLTFLoader().parse(
+    createGltfLoader().parse(
       buf,
       '',
       (gltf) => resolve(gltf.scene),

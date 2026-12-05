@@ -7,6 +7,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<ProjectPortfolioPage />} />
+        <Route path="/builders/:builderId" element={<ProjectPortfolioPage />} />
         <Route path="/projects/:projectId" element={<DashboardPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

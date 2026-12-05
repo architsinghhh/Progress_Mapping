@@ -1,0 +1,99 @@
+/**
+ * Canonical public asset roots: Projects / {Builder} / {Project} / {kind}
+ * Keep display names human; URLs are encoded.
+ */
+
+export type ProjectAssetKind =
+  | 'analysis'
+  | 'models'
+  | 'orthos'
+  | 'dem'
+  | 'drawings'
+  | 'documents'
+  | 'zones'
+
+const SURYAM = 'Suryam Developers'
+
+const PROJECT_FOLDERS: Record<
+  string,
+  { builderFolder: string; projectFolder: string }
+> = {
+  prj_sage_repose: {
+    builderFolder: SURYAM,
+    projectFolder: 'The Sage by Repose',
+  },
+  prj_by_the_waters: {
+    builderFolder: SURYAM,
+    projectFolder: 'By the Waters',
+  },
+}
+
+function enc(segment: string): string {
+  return encodeURIComponent(segment).replace(/%2F/gi, '/')
+}
+
+/** `/Projects/Suryam%20Developers/The%20Sage%20by%20Repose` */
+export function projectRootUrl(projectId: string): string | null {
+  const meta = PROJECT_FOLDERS[projectId]
+  if (!meta) return null
+  return `/Projects/${enc(meta.builderFolder)}/${enc(meta.projectFolder)}`
+}
+
+export function projectAssetUrl(
+  projectId: string,
+  kind: ProjectAssetKind,
+  fileName: string,
+): string | null {
+  const root = projectRootUrl(projectId)
+  if (!root) return null
+  return `${root}/${kind}/${enc(fileName)}`
+}
+
+export const SAGE_ANALYSIS_XLSX = projectAssetUrl(
+  'prj_sage_repose',
+  'analysis',
+  'The_Sage_by_Repose_Villa_Progress.xlsx',
+)!
+
+export const SAGE_MASTER_DXF = projectAssetUrl(
+  'prj_sage_repose',
+  'drawings',
+  'Master plan_Villa Plotting.dxf',
+)!
+
+/** Sage site GLB (02 Nov 2026) — Dec 2026 model kept on disk but not wired. */
+export const SAGE_SITE_GLB = projectAssetUrl(
+  'prj_sage_repose',
+  'models',
+  '02-11-2026_The_sage_3d_model compressed.glb',
+)!
+
+export const SAGE_CLUBHOUSE_SKP = projectAssetUrl(
+  'prj_sage_repose',
+  'models',
+  'clubhouse 3D.skp',
+)!
+
+export const BY_THE_WATERS_ANALYSIS_XLSX = projectAssetUrl(
+  'prj_by_the_waters',
+  'analysis',
+  'By_The_Waters_02-11-2026.xlsx',
+)!
+
+export const BY_THE_WATERS_SITE_GLB = projectAssetUrl(
+  'prj_by_the_waters',
+  'models',
+  '02-11-2026_By_The_Waters_3d_Model_Compressed.glb',
+)!
+
+export const SAGE_GANTT_XLSX = projectAssetUrl(
+  'prj_sage_repose',
+  'documents',
+  'GANTT CHART THE SAGE BY REPOSE-27726.xlsx',
+)!
+
+export const SAGE_MASTER_DWG = projectAssetUrl(
+  'prj_sage_repose',
+  'drawings',
+  'Master plan_Villa Plotting.dwg',
+)!

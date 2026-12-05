@@ -1,0 +1,473 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react'
+import { RotateCcw } from 'lucide-react'
+import { cn } from '@/shared/lib/utils'
+
+const FIT_SCALE = 1
+/** Default: cannot zoom out past fit-to-frame. */
+const MIN_ZOOM = 1
+const MAX_ZOOM = 24
+type OrthoStillProps = {
+  src: string | null
+  label?: string
+  className?: string
+  fill?: 'absolute' | 'relative'
+  /** Prefer contain so survey pixels are never cropped. */
+  objectFit?: 'cover' | 'contain'
+  /** Floor for scroll-zoom (1 = fit). */
+  minZoom?: number
+  scale?: number
+  tx?: number
+  ty?: number
+  onTransformChange?: (t: { scale: number; tx: number; ty: number }) => void
+  showReset?: boolean
+  onReset?: () => void
+  interactive?: boolean
+}
+
+type Transform = { scale: number; tx: number; ty: number }
+
+const identity: Transform = { scale: FIT_SCALE, tx: 0, ty: 0 }
+
+/** Load natural width/height for aspect-fit framing. */
+function useImageAspect(src: string | null): number | null {
+  const [aspect, setAspect] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (!src) {
+      setAspect(null)
+      return
+    }
+    let alive = true
+    const img = new Image()
+    img.onload = () => {
+      if (!alive) return
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        setAspect(img.naturalWidth / img.naturalHeight)
+      }
+    }
+    img.onerror = () => {
+      if (alive) setAspect(null)
+    }
+    img.src = src
+    return () => {
+      alive = false
+    }
+  }, [src])
+
+  return aspect
+}
+
+/**
+ * Frame uses full panel width; height follows ortho aspect (no side gutters).
+ * Only shrinks width for very tall (portrait) orthos so the page stays usable.
+ */
+function OrthoAspectFrame({
+  aspect,
+  className,
+  children,
+}: {
+  aspect: number | null
+  className?: string
+  children: ReactNode
+}) {
+  const hostRef = useRef<HTMLDivElement>(null)
+  const [box, setBox] = useState({ w: 0, h: 0 })
+
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host) return
+    const parent = host.parentElement
+    if (!parent) return
+
+    const measure = () => {
+      const availW = parent.clientWidth
+      const cs = getComputedStyle(parent)
+      const padX =
+        (Number.parseFloat(cs.paddingLeft) || 0) + (Number.parseFloat(cs.paddingRight) || 0)
+      const maxW = Math.max(320, availW - padX)
+      const a = aspect && aspect > 0.05 ? aspect : 16 / 9
+      // Prefer full width so Then/Now spans the panel.
+      let w = maxW
+      let h = w / a
+      const hardMaxH = window.innerHeight * 0.92
+      if (h > hardMaxH) {
+        h = hardMaxH
+        w = h * a
+      }
+      setBox({ w: Math.round(w), h: Math.round(h) })
+    }
+
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(parent)
+    window.addEventListener('resize', measure)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [aspect])
+
+  return (
+    <div
+      ref={hostRef}
+      className={cn('compare-frame relative w-full overflow-hidden', className)}
+      style={
+        box.w > 0
+          ? { width: '100%', maxWidth: '100%', height: box.h }
+          : {
+              width: '100%',
+              aspectRatio: aspect ? `${aspect}` : '16 / 9',
+            }
+      }
+    >
+      {children}
+    </div>
+  )
+}
+
+/** Survey orthomosaic still with fit-to-frame, scroll-zoom, drag-pan, reset. */
+export function OrthoStill({
+  src,
+  label,
+  className,
+  fill = 'absolute',
+  objectFit = 'contain',
+  minZoom = MIN_ZOOM,
+  scale: scaleProp,
+  tx: txProp,
+  ty: tyProp,
+  onTransformChange,
+  showReset = false,
+  onReset,
+  interactive = true,
+}: OrthoStillProps) {
+  const zoomFloor = Math.max(0.25, minZoom)
+  const hostRef = useRef<HTMLDivElement>(null)
+  const [local, setLocal] = useState<Transform>(identity)
+  const controlled = scaleProp != null
+  const scale = controlled ? scaleProp : local.scale
+  const tx = controlled ? (txProp ?? 0) : local.tx
+  const ty = controlled ? (tyProp ?? 0) : local.ty
+  const transformRef = useRef({ scale, tx, ty })
+  transformRef.current = { scale, tx, ty }
+  const dragging = useRef(false)
+  const last = useRef({ x: 0, y: 0 })
+  const [isDragging, setIsDragging] = useState(false)
+  const applyRef = useRef<(next: Transform) => void>(() => {})
+  const panCleanupRef = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    if (!controlled) setLocal(identity)
+  }, [src, controlled])
+
+  const apply = useCallback(
+    (next: Transform) => {
+      transformRef.current = next
+      if (controlled) onTransformChange?.(next)
+      else setLocal(next)
+    },
+    [controlled, onTransformChange],
+  )
+  applyRef.current = apply
+
+  const endPan = useCallback(() => {
+    panCleanupRef.current?.()
+    panCleanupRef.current = null
+    dragging.current = false
+    setIsDragging(false)
+  }, [])
+
+  const reset = useCallback(() => {
+    endPan()
+    apply(identity)
+    onReset?.()
+  }, [apply, endPan, onReset])
+
+  useEffect(() => {
+    if (!interactive) return
+    const host = hostRef.current
+    if (!host) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const rect = host.getBoundingClientRect()
+      const mx = e.clientX - rect.left - rect.width / 2
+      const my = e.clientY - rect.top - rect.height / 2
+      const { scale: s0, tx: tx0, ty: ty0 } = transformRef.current
+      const intensity = e.deltaMode === 1 ? 0.045 : e.deltaMode === 2 ? 0.0025 : 0.0016
+      const factor = Math.exp(-e.deltaY * intensity)
+      const s1 = Math.min(MAX_ZOOM, Math.max(zoomFloor, s0 * factor))
+      if (s1 === s0) return
+      const k = s1 / s0
+      applyRef.current({
+        scale: s1,
+        tx: mx - k * (mx - tx0),
+        ty: my - k * (my - ty0),
+      })
+    }
+    const onDragStart = (e: DragEvent) => e.preventDefault()
+    host.addEventListener('wheel', onWheel, { passive: false })
+    host.addEventListener('dragstart', onDragStart)
+    return () => {
+      host.removeEventListener('wheel', onWheel)
+      host.removeEventListener('dragstart', onDragStart)
+    }
+  }, [interactive, zoomFloor])
+
+  useEffect(() => () => endPan(), [endPan])
+
+  const onPointerDown = useCallback(
+    (e: ReactPointerEvent) => {
+      if (!interactive || e.button !== 0) return
+      if ((e.target as Element | null)?.closest?.('button')) return
+      e.preventDefault()
+      e.stopPropagation()
+
+      endPan()
+      dragging.current = true
+      setIsDragging(true)
+      last.current = { x: e.clientX, y: e.clientY }
+
+      const onMove = (ev: PointerEvent) => {
+        if (!dragging.current) return
+        ev.preventDefault()
+        const dx = ev.clientX - last.current.x
+        const dy = ev.clientY - last.current.y
+        last.current = { x: ev.clientX, y: ev.clientY }
+        const t = transformRef.current
+        applyRef.current({
+          scale: t.scale,
+          tx: t.tx + dx,
+          ty: t.ty + dy,
+        })
+      }
+      const onUp = () => endPan()
+
+      window.addEventListener('pointermove', onMove, { passive: false })
+      window.addEventListener('pointerup', onUp)
+      window.addEventListener('pointercancel', onUp)
+      panCleanupRef.current = () => {
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onUp)
+        window.removeEventListener('pointercancel', onUp)
+      }
+    },
+    [interactive, endPan],
+  )
+
+  return (
+    <div
+      ref={hostRef}
+      className={cn(
+        'overflow-hidden bg-[#d6d0c2] select-none',
+        fill === 'relative' ? 'relative h-full min-h-0 w-full' : 'absolute inset-0',
+        interactive && 'touch-none',
+        className,
+      )}
+      style={{ cursor: interactive ? (isDragging ? 'grabbing' : 'grab') : undefined }}
+      onPointerDown={onPointerDown}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {src ? (
+        <img
+          src={src}
+          alt={label ?? 'Ortho'}
+          className={cn(
+            'pointer-events-none absolute inset-0 h-full w-full origin-center select-none',
+            objectFit === 'cover' ? 'object-cover' : 'object-contain',
+          )}
+          style={{
+            transform: `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`,
+            willChange: 'transform',
+          }}
+          loading="eager"
+          decoding="async"
+          draggable={false}
+        />
+      ) : (
+        <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
+          <p className="text-sm font-semibold text-slate-700">Ortho pending for this date</p>
+          <p className="max-w-xs text-[11px] text-slate-500">
+            {label ?? 'This checkpoint'} — drop a dated orthomosaic in the project orthos folder.
+          </p>
+        </div>
+      )}
+      {label ? <div className="compare-tag left-2 z-20">{label}</div> : null}
+      {src && showReset ? (
+        <button
+          type="button"
+          className="absolute right-2 bottom-2 z-30 inline-flex items-center gap-1 rounded-md bg-slate-900/60 px-2 py-1 text-[10px] font-semibold text-white backdrop-blur hover:bg-slate-900/80"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            reset()
+          }}
+          title="Reset zoom / pan"
+        >
+          <RotateCcw className="size-3" />
+          Reset
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+export function OrthoStillSideBySide({
+  thenSrc,
+  nowSrc,
+  thenLabel,
+  nowLabel,
+}: {
+  thenSrc: string | null
+  nowSrc: string | null
+  thenLabel: string
+  nowLabel: string
+}) {
+  const thenAspect = useImageAspect(thenSrc)
+  const nowAspect = useImageAspect(nowSrc)
+  const aspect = thenAspect ?? nowAspect
+
+  return (
+    <div className="grid min-h-0 w-full flex-1 gap-3 lg:grid-cols-2">
+      <OrthoAspectFrame aspect={thenAspect ?? aspect} className="compare-frame--static">
+        <OrthoStill src={thenSrc} label={thenLabel} objectFit="contain" showReset />
+      </OrthoAspectFrame>
+      <OrthoAspectFrame aspect={nowAspect ?? aspect} className="compare-frame--static">
+        <OrthoStill src={nowSrc} label={nowLabel} objectFit="contain" showReset />
+      </OrthoAspectFrame>
+    </div>
+  )
+}
+
+export function OrthoStillSlider({
+  thenSrc,
+  nowSrc,
+  sliderPosition,
+  thenLabel,
+  nowLabel,
+  rangeLabel,
+  onSliderPosition,
+}: {
+  thenSrc: string | null
+  nowSrc: string | null
+  sliderPosition: number
+  thenLabel?: string
+  nowLabel?: string
+  rangeLabel?: string
+  onSliderPosition?: (pct: number) => void
+}) {
+  const [t, setT] = useState<Transform>(identity)
+  const thenAspect = useImageAspect(thenSrc)
+  const nowAspect = useImageAspect(nowSrc)
+  // Use the wider aspect so both dates fit without cropping.
+  const aspect =
+    thenAspect && nowAspect ? Math.max(thenAspect, nowAspect) : (thenAspect ?? nowAspect)
+  const trackRef = useRef<HTMLDivElement>(null)
+  const draggingRef = useRef(false)
+
+  useEffect(() => {
+    setT(identity)
+  }, [thenSrc, nowSrc])
+
+  const moveSliderTo = (clientX: number) => {
+    const el = trackRef.current
+    if (!el || !onSliderPosition) return
+    const rect = el.getBoundingClientRect()
+    const pct = ((clientX - rect.left) / rect.width) * 100
+    onSliderPosition(Math.min(98, Math.max(2, pct)))
+  }
+
+  const endSliderDrag = () => {
+    draggingRef.current = false
+  }
+
+  const resetView = () => setT({ ...identity })
+
+  return (
+    <OrthoAspectFrame aspect={aspect}>
+      <div
+        ref={trackRef}
+        className="absolute inset-0 touch-none"
+        onPointerDown={(e) => {
+          if (e.button !== 0 || !onSliderPosition) return
+          if ((e.target as Element | null)?.closest?.('button')) return
+          if (!(e.target as Element | null)?.closest?.('.compare-handle')) return
+          draggingRef.current = true
+          e.currentTarget.setPointerCapture(e.pointerId)
+          moveSliderTo(e.clientX)
+        }}
+        onPointerMove={(e) => {
+          if (!draggingRef.current) return
+          moveSliderTo(e.clientX)
+        }}
+        onPointerUp={endSliderDrag}
+        onPointerCancel={endSliderDrag}
+        onLostPointerCapture={endSliderDrag}
+      >
+        <OrthoStill
+          src={nowSrc}
+          scale={t.scale}
+          tx={t.tx}
+          ty={t.ty}
+          onTransformChange={setT}
+          objectFit="contain"
+          interactive
+        />
+        <div
+          className="absolute inset-0 overflow-hidden"
+          style={{ clipPath: `inset(0 ${100 - sliderPosition}% 0 0)` }}
+        >
+          <OrthoStill
+            src={thenSrc}
+            scale={t.scale}
+            tx={t.tx}
+            ty={t.ty}
+            objectFit="contain"
+            interactive={false}
+          />
+        </div>
+
+        <div className="compare-handle" style={{ left: `${sliderPosition}%` }}>
+          <div className="compare-knob">{'<>'}</div>
+        </div>
+
+        {thenLabel ? <div className="compare-tag left-2 z-20">{thenLabel}</div> : null}
+        {nowLabel ? <div className="compare-tag right-2 z-20">{nowLabel}</div> : null}
+
+        {rangeLabel ? (
+          <div className="absolute bottom-3 left-3 z-30 text-[11px] font-semibold text-white/90">
+            <span className="rounded-md bg-slate-900/55 px-2.5 py-1.5 backdrop-blur">
+              {rangeLabel}
+            </span>
+          </div>
+        ) : null}
+
+        <button
+          type="button"
+          className="absolute right-3 bottom-3 z-40 inline-flex items-center gap-1 rounded-md bg-slate-900/70 px-2.5 py-1.5 text-[10px] font-semibold text-white backdrop-blur hover:bg-slate-900/90"
+          onPointerDown={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+          }}
+          onClick={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            resetView()
+          }}
+          title="Reset zoom / pan"
+        >
+          <RotateCcw className="size-3" />
+          Reset view
+        </button>
+      </div>
+    </OrthoAspectFrame>
+  )
+}

@@ -758,7 +758,15 @@ body {
 
 /* ── Workspace hamburger → left sidebar (ACUMARX-style) ────────────────────── */
 
+/* Burger lives in topbar (z~40/70); raise the whole bar above the drawer scrim when open. */
+.topbar-shell:has(.workspace-burger.is-open),
+.topbar-pinned:has(.workspace-burger.is-open) {
+  z-index: 10050;
+}
+
 .workspace-burger {
+  position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
   width: 2.45rem;
@@ -2866,10 +2874,25 @@ body {
 .compare-handle {
   position: absolute;
   inset-block: 0;
+  /* Wide hit target; the visible line is ::before */
+  width: 28px;
+  margin-left: -14px;
+  background: transparent;
+  cursor: ew-resize;
+  z-index: 20;
+  touch-action: none;
+}
+
+.compare-handle::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: 50%;
   width: 2px;
+  transform: translateX(-50%);
   background: #fff;
   box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.15), 0 0 18px rgba(14, 165, 233, 0.45);
-  z-index: 20;
+  pointer-events: none;
 }
 
 .compare-knob {

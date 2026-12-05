@@ -28,3 +28,7 @@ dist-ssr
 .env.*.local
 .drive-cache/
 
+# Oversized binaries (GitHub 100MB limit) + editor backups
+**/*_190mb.glb
+*.bak
+

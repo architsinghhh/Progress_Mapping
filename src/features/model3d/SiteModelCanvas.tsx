@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { cn } from '@/shared/lib/utils'
+import { createGltfLoader } from '@/features/model3d/createGltfLoader'
 import { getOrFetchModelBuffer } from '@/features/model3d/model3dRemoteCache'
 import { getOrConvertSkpToGlb } from '@/features/model3d/skpToGlb'
 import { countMeshes, mergeMeshesByMaterial } from '@/features/model3d/mergeSiteMeshes'
@@ -65,8 +65,9 @@ function fitIsometric(camera: THREE.PerspectiveCamera, controls: OrbitControls, 
   camera.updateProjectionMatrix()
 
   controls.target.copy(center)
-  controls.minDistance = dist * 0.2
-  controls.maxDistance = dist * 3.5
+  // Loose zoom limits — allow close inspection and far overview.
+  controls.minDistance = Math.max(0.01, dist * 0.02)
+  controls.maxDistance = Math.max(5000, dist * 80)
   controls.update()
 }
 
@@ -393,7 +394,7 @@ export function SiteModelCanvas({
         setLoadHint(useSkp ? 'Loading converted model…' : null)
 
         await new Promise<void>((resolve, reject) => {
-          new GLTFLoader().parse(
+          createGltfLoader().parse(
             buf,
             '',
             (gltf) => {

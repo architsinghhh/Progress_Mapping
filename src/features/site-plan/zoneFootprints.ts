@@ -108,19 +108,24 @@ function readStored(): ZoneFootprint[] | null {
   }
 }
 
-/** Active footprints: saved traces win; otherwise defaults (may be empty). */
+/** Active footprints: saved traces win; otherwise Greenfield empty starters. */
 export function getActiveFootprints(): ZoneFootprint[] {
   const stored = typeof localStorage !== 'undefined' ? readStored() : null
   if (!stored || stored.length === 0) {
     return GREENFIELD_ZONE_FOOTPRINTS.map((f) => normalizeFootprint(f))
   }
 
-  const byId = new Map(stored.map((f) => [f.zoneId, f]))
-  return GREENFIELD_ZONE_FOOTPRINTS.map((def) => {
+  const byId = new Map(stored.map((f) => [f.zoneId, normalizeFootprint(f)]))
+  // Keep Greenfield defaults, overlay saved; also keep any extra project zones (Sage, etc.).
+  const merged = GREENFIELD_ZONE_FOOTPRINTS.map((def) => {
     const hit = byId.get(def.zoneId)
     if (hit && isFootprintReady(hit)) return hit
-    return normalizeFootprint(def)
+    return hit ?? normalizeFootprint(def)
   })
+  for (const [id, fp] of byId) {
+    if (!merged.some((m) => m.zoneId === id)) merged.push(fp)
+  }
+  return merged
 }
 
 export function footprintFor(zoneId: string): ZoneFootprint | undefined {

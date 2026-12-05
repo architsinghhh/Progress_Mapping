@@ -5,6 +5,11 @@ import { useAppStore } from '@/store/appStore'
 import { cn, statusLabel } from '@/shared/lib/utils'
 import { missionFactor, scaleZoneForMission } from '@/shared/lib/missionScale'
 import {
+  isBaselineExcelSnapshot,
+  villaPctForExcelSnapshot,
+  zonesForExcelSnapshot,
+} from '@/services/excel/excelSnapshots'
+import {
   buildWingFloorRows,
   buildWingProgressBars,
   buildWingsForZone,
@@ -82,20 +87,29 @@ export function FloorWisePanel() {
   const setSelectedFloor = useAppStore((s) => s.setSelectedFloor)
   const missions = useAppStore((s) => s.missions)
   const activeMissionIndex = useAppStore((s) => s.activeMissionIndex)
+  const zonesFromExcel = useAppStore((s) => s.zonesFromExcel)
   const excelVillas = useAppStore((s) => s.excelVillas)
   const excelPackages = useAppStore((s) => s.excelPackages)
 
   const zone = zones.find((z) => z.id === selectedZoneId)
   const factor = missionFactor(activeMissionIndex, missions.length)
-  const scaledZone = useMemo(
-    () => (zone ? scaleZoneForMission(zone, factor) : undefined),
-    [zone, factor],
-  )
+  const baselineSnap = zonesFromExcel && isBaselineExcelSnapshot(missions, activeMissionIndex)
+  const scaledZone = useMemo(() => {
+    if (!zone) return undefined
+    if (zonesFromExcel) {
+      return zonesForExcelSnapshot([zone], excelVillas, baselineSnap)[0]
+    }
+    return scaleZoneForMission(zone, factor)
+  }, [zone, factor, zonesFromExcel, excelVillas, baselineSnap])
 
-  const zoneVillas = useMemo(
-    () => (zone ? villasForZone(zone.name, excelVillas) : []),
-    [zone, excelVillas],
-  )
+  const zoneVillas = useMemo(() => {
+    const rows = zone ? villasForZone(zone.name, excelVillas) : []
+    if (!baselineSnap) return rows
+    return rows.map((v) => ({
+      ...v,
+      actualPct: villaPctForExcelSnapshot(v, true),
+    }))
+  }, [zone, excelVillas, baselineSnap])
   const zonePackage = useMemo(
     () => (zone ? packageForZone(zone.name, excelPackages) : undefined),
     [zone, excelPackages],

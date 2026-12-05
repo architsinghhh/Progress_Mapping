@@ -1,3 +1,8 @@
+import {
+  BY_THE_WATERS_SITE_GLB,
+  SAGE_SITE_GLB,
+} from '@/services/projects/projectAssets'
+
 export type ModelStageEntry = {
   id: string
   label: string
@@ -53,3 +58,36 @@ export const SITE_GLB_SOURCE_LABEL = 'Cloud model stages'
 
 /** @deprecated use driveModelUrlForStage — kept for SiteGlbModel preload of default */
 export const SITE_GLB_URL = driveModelUrlForStage('final')
+
+export type LocalGlbAsset = {
+  id: string
+  label: string
+  /** Public URL under /public */
+  url: string
+  notes?: string
+}
+
+/** Local static GLBs per project (not the Greenfield Drive stage pipeline). */
+export function localGlbAssetsForProject(projectId: string | undefined): LocalGlbAsset[] {
+  if (projectId === 'prj_sage_repose') {
+    return [
+      {
+        id: 'sage_site_2026_11_02',
+        label: 'Site 3D · 02 Nov 2026',
+        url: SAGE_SITE_GLB,
+        notes: 'Projects / Suryam / The Sage / models',
+      },
+    ]
+  }
+  if (projectId === 'prj_by_the_waters') {
+    return [
+      {
+        id: 'btw_site_2026_11_02',
+        label: 'Site 3D · 02 Nov 2026',
+        url: BY_THE_WATERS_SITE_GLB,
+        notes: 'Projects / Suryam / By the Waters / models',
+      },
+    ]
+  }
+  return []
+}

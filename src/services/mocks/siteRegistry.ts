@@ -26,6 +26,7 @@ import {
   zones as gfZones,
 } from '@/services/mocks/pilotData'
 import { buildFloorComparisons } from '@/shared/lib/floorProgress'
+import { byTheWatersBundle, byTheWatersProject } from '@/services/mocks/byTheWatersSite'
 import { sageBundle, sageProject } from '@/services/mocks/sageSite'
 
 export type SiteBundle = {
@@ -42,12 +43,28 @@ export type SiteBundle = {
   getFloors: (zoneId: string) => FloorComparison[]
 }
 
+/** @deprecated prefer `builders` — kept for single-builder API callers */
 export const builder: Builder = {
-  id: 'bld_horizon',
-  name: 'Horizon Developers Pvt. Ltd.',
-  region: 'Pune · Mumbai corridor',
-  siteCount: 4,
+  id: 'bld_suryam',
+  name: 'Suryam Developers',
+  region: 'Ahmedabad',
+  siteCount: 2,
 }
+
+export const builders: Builder[] = [
+  {
+    id: 'bld_suryam',
+    name: 'Suryam Developers',
+    region: 'Ahmedabad',
+    siteCount: 2,
+  },
+  {
+    id: 'bld_horizon',
+    name: 'Horizon Developers Pvt. Ltd.',
+    region: 'Pune · Mumbai corridor · demo sites',
+    siteCount: 3,
+  },
+]
 
 const riversideProject: Project = {
   id: 'prj_riverside_mall',
@@ -1007,11 +1024,13 @@ const bundles: Record<string, SiteBundle> = {
   [riversideProject.id]: riversideBundle,
   [lakeviewProject.id]: lakeviewBundle,
   [sageProject.id]: sageBundle as SiteBundle,
+  [byTheWatersProject.id]: byTheWatersBundle as SiteBundle,
 }
 
 export const portfolioProjects: Project[] = [
-  greenfieldProject,
   sageProject,
+  byTheWatersProject,
+  greenfieldProject,
   riversideProject,
   lakeviewProject,
 ]
@@ -1021,5 +1040,13 @@ export function getSiteBundle(projectId: string): SiteBundle | null {
 }
 
 export function getDefaultProjectId(): string {
-  return greenfieldProject.id
+  return sageProject.id
+}
+
+export function getBuilder(builderId: string): Builder | null {
+  return builders.find((b) => b.id === builderId) ?? null
+}
+
+export function listProjectsForBuilder(builderId: string): Project[] {
+  return portfolioProjects.filter((p) => p.builderId === builderId)
 }

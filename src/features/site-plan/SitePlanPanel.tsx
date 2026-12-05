@@ -7,7 +7,13 @@ import { cn } from '@/shared/lib/utils'
 import { missionFactor, scaleZoneForMission } from '@/shared/lib/missionScale'
 import { Maximize2, PenLine, X } from 'lucide-react'
 import { OrthoZoneMap, type OrthoZoneLayer } from '@/features/site-plan/OrthoZoneMap'
+import { SitePlan3DZoneView } from '@/features/site-plan/SitePlan3DZoneView'
 import { MockSitePlanMap } from '@/features/site-plan/MockSitePlanMap'
+import { localGlbAssetsForProject } from '@/features/model3d/modelSource'
+import {
+  hasSurveyOrthos,
+  orthoUrlForMissionDate,
+} from '@/features/comparison/orthoSource'
 import { modelStageForMission } from '@/entities/constructionStages'
 import { StatusBadge } from '@/shared/ui/StatusBadge'
 import {
@@ -18,8 +24,31 @@ import {
   type ZoneFootprint,
 } from '@/features/site-plan/zoneFootprints'
 import { ZoneTraceEditor } from '@/features/site-plan/ZoneTraceEditor'
+import { VillaTraceEditor } from '@/features/site-plan/VillaTraceEditor'
 import { WorkRemarkField } from '@/shared/ui/WorkRemarkField'
 import { zoneRemarkKey } from '@/shared/lib/workRemarks'
+import { lockBodyScroll, unlockBodyScroll } from '@/shared/lib/bodyScrollLock'
+import {
+  PARENT_ZONE_COLORS,
+  VILLA_COLORS,
+  findVillaAtPoint,
+  footprintKind,
+  loadVillaFootprints,
+  polygonCentroid,
+  villaRowKey,
+  type VillaFootprint,
+} from '@/features/site-plan/villaFootprints'
+import {
+  MODEL_PARENT_COLORS,
+  MODEL_VILLA_COLORS,
+  findModelAtPoint,
+  loadModelFootprints,
+  modelFootprintKind,
+  xzCentroid,
+  type ModelFootprint,
+  type ModelZoneLayer,
+} from '@/features/site-plan/modelFootprints'
+import type { Point2 } from '@/features/site-plan/zoneFootprints'
 
 function useFootprints(): ZoneFootprint[] {
   const [fps, setFps] = useState(() => getActiveFootprints())
@@ -33,6 +62,56 @@ function useFootprints(): ZoneFootprint[] {
     }
   }, [])
   return fps
+}
+
+function useVillaFootprints(projectId: string | undefined): VillaFootprint[] {
+  const [list, setList] = useState<VillaFootprint[]>([])
+  useEffect(() => {
+    if (!projectId) {
+      setList([])
+      return
+    }
+    let alive = true
+    const sync = () => {
+      void loadVillaFootprints(projectId).then((f) => {
+        if (alive) setList(f.villas)
+      })
+    }
+    sync()
+    window.addEventListener('pm:villa-footprints-changed', sync)
+    window.addEventListener('storage', sync)
+    return () => {
+      alive = false
+      window.removeEventListener('pm:villa-footprints-changed', sync)
+      window.removeEventListener('storage', sync)
+    }
+  }, [projectId])
+  return list
+}
+
+function useModelFootprints(projectId: string | undefined): ModelFootprint[] {
+  const [list, setList] = useState<ModelFootprint[]>([])
+  useEffect(() => {
+    if (!projectId) {
+      setList([])
+      return
+    }
+    let alive = true
+    const sync = () => {
+      void loadModelFootprints(projectId).then((f) => {
+        if (alive) setList(f.zones)
+      })
+    }
+    sync()
+    window.addEventListener('pm:model-footprints-changed', sync)
+    window.addEventListener('storage', sync)
+    return () => {
+      alive = false
+      window.removeEventListener('pm:model-footprints-changed', sync)
+      window.removeEventListener('storage', sync)
+    }
+  }, [projectId])
+  return list
 }
 
 /** Overview: nadir still + SVG zones on one zoom/pan layer (cannot drift). */
@@ -49,30 +128,77 @@ export function SitePlanPanel() {
   const setOrthoFullscreen = useAppStore((s) => s.setOrthoFullscreen)
   const showZones = useAppStore((s) => s.activeLayers.includes('zoning'))
   const toggleLayer = useAppStore((s) => s.toggleLayer)
+  const excelVillas = useAppStore((s) => s.excelVillas)
 
   const hasCapture = Boolean(project?.hasSiteCapture)
+  const surveyOrthos = hasSurveyOrthos(project?.id)
   const mockTone = project?.type === 'mall' ? 'mall' : project?.type === 'society' ? 'society' : 'default'
+  const villaMode = excelVillas.length > 0 && surveyOrthos
 
   const footprints = useFootprints()
+  const villaFootprints = useVillaFootprints(project?.id)
+  const modelFootprints = useModelFootprints(project?.id)
   const [traceOpen, setTraceOpen] = useState(false)
+  const [villaTraceOpen, setVillaTraceOpen] = useState(false)
+  const [selectedVillaId, setSelectedVillaId] = useState<string | null>(null)
   const [toastDismissed, setToastDismissed] = useState(false)
+  /** Exclusive Home display: 2D survey ortho vs orbitable site GLB (not compare/slider). */
+  const [planView, setPlanView] = useState<'2d' | '3d'>('2d')
+  const siteGlb = useMemo(
+    () => localGlbAssetsForProject(project?.id)[0] ?? null,
+    [project?.id],
+  )
+  const canShow3d = Boolean(siteGlb?.url)
   const traced = hasTracedFootprints()
-  const showNoZonesToast = hasCapture && !traced && !toastDismissed
+  const villasTraced =
+    planView === '3d' ? modelFootprints.length > 0 : villaFootprints.length > 0
+
+  const mission = missions[activeMissionIndex]
+  const orthoStageId = modelStageForMission(activeMissionIndex, mission?.modelStageId)
+  /** Prefer mission-matched ortho; else latest available so Home never stays on mock when orthos exist. */
+  const surveyOrthoSrc = surveyOrthos
+    ? (orthoUrlForMissionDate(project?.id, mission?.date) ??
+      orthoUrlForMissionDate(project?.id, undefined))
+    : null
+  const canTraceZones = hasCapture || Boolean(surveyOrthoSrc)
+  const showNoZonesToast =
+    canTraceZones &&
+    !toastDismissed &&
+    (villaMode ? !villasTraced : !traced)
+
+  const selectedOrthoFp = selectedVillaId
+    ? villaFootprints.find((f) => f.id === selectedVillaId)
+    : null
+  const selectedModelFp = selectedVillaId
+    ? modelFootprints.find((f) => f.id === selectedVillaId)
+    : null
+  const selectedFootprint =
+    planView === '3d' ? selectedModelFp : selectedOrthoFp
+  const selectedVilla =
+    selectedFootprint &&
+    (planView === '3d'
+      ? modelFootprintKind(selectedFootprint as ModelFootprint) === 'villa'
+      : footprintKind(selectedFootprint as VillaFootprint) === 'villa')
+      ? excelVillas.find((v) => villaRowKey(v) === selectedVillaId)
+      : null
 
   useEffect(() => {
     if (traced) setToastDismissed(false)
   }, [traced])
 
   useEffect(() => {
+    if (!canShow3d && planView === '3d') setPlanView('2d')
+  }, [canShow3d, planView])
+
+  useEffect(() => {
     if (!orthoFullscreen) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOrthoFullscreen(false)
     }
-    const prev = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
+    lockBodyScroll()
     window.addEventListener('keydown', onKey)
     return () => {
-      document.body.style.overflow = prev
+      unlockBodyScroll()
       window.removeEventListener('keydown', onKey)
     }
   }, [orthoFullscreen, setOrthoFullscreen])
@@ -92,13 +218,42 @@ export function SitePlanPanel() {
     return s
   })
 
-  const mission = missions[activeMissionIndex]
-  const orthoStageId = modelStageForMission(activeMissionIndex, mission?.modelStageId)
+  const selectedParentZone =
+    selectedFootprint &&
+    (planView === '3d'
+      ? modelFootprintKind(selectedFootprint as ModelFootprint) === 'parent'
+      : footprintKind(selectedFootprint as VillaFootprint) === 'parent')
+      ? scaledZones.find((z) => z.id === selectedVillaId) ??
+        zones.find((z) => z.id === selectedVillaId) ??
+        null
+      : null
+
   const selectedZone = scaledZones.find((z) => z.id === selectedZoneId)
   const fpFor = (id: string) => footprints.find((f) => f.zoneId === id)
 
   const zoneLayers: OrthoZoneLayer[] = useMemo(() => {
-    if (!showZones || !hasCapture) return []
+    if (!showZones) return []
+    if (villaMode) {
+      let villaIdx = 0
+      let parentIdx = 0
+      return villaFootprints.map((v) => {
+        const kind = footprintKind(v)
+        const color =
+          kind === 'parent'
+            ? PARENT_ZONE_COLORS[parentIdx++ % PARENT_ZONE_COLORS.length]!
+            : VILLA_COLORS[villaIdx++ % VILLA_COLORS.length]!
+        return {
+          id: v.id,
+          color,
+          chunks: v.ring.length >= 3 ? [v.ring] : [],
+          active: v.id === selectedVillaId,
+          label: v.label ?? v.id,
+          labelAt: v.labelAt ?? polygonCentroid(v.ring),
+          variant: kind,
+        }
+      })
+    }
+    if (!canTraceZones) return []
     return scaledZones.flatMap((zone) => {
       const fp = fpFor(zone.id)
       if (!fp || !isFootprintReady(fp)) return []
@@ -116,7 +271,62 @@ export function SitePlanPanel() {
         },
       ]
     })
-  }, [showZones, hasCapture, scaledZones, footprints, selectedZoneId, pulseCriticalPath])
+  }, [
+    showZones,
+    villaMode,
+    villaFootprints,
+    selectedVillaId,
+    canTraceZones,
+    scaledZones,
+    footprints,
+    selectedZoneId,
+    pulseCriticalPath,
+  ])
+
+  const onOrthoTap = (uv: Point2) => {
+    if (!villaMode) return
+    const hit = findVillaAtPoint(villaFootprints, uv)
+    if (hit) {
+      setSelectedVillaId(hit.id)
+      if (footprintKind(hit) === 'parent') {
+        void selectZone(hit.id)
+      }
+      if (!showZones) toggleLayer('zoning')
+    }
+  }
+
+  const worldZoneLayers: ModelZoneLayer[] = useMemo(() => {
+    if (!showZones) return []
+    let villaIdx = 0
+    let parentIdx = 0
+    return modelFootprints.map((v) => {
+      const kind = modelFootprintKind(v)
+      const color =
+        kind === 'parent'
+          ? MODEL_PARENT_COLORS[parentIdx++ % MODEL_PARENT_COLORS.length]!
+          : MODEL_VILLA_COLORS[villaIdx++ % MODEL_VILLA_COLORS.length]!
+      return {
+        id: v.id,
+        color,
+        ring: v.ring,
+        active: v.id === selectedVillaId,
+        label: v.label ?? v.id,
+        labelAt: v.labelAt ?? xzCentroid(v.ring),
+        variant: kind,
+      }
+    })
+  }, [showZones, modelFootprints, selectedVillaId])
+
+  const onModelTap = (xz: Point2) => {
+    const hit = findModelAtPoint(modelFootprints, xz)
+    if (hit) {
+      setSelectedVillaId(hit.id)
+      if (modelFootprintKind(hit) === 'parent') {
+        void selectZone(hit.id)
+      }
+      if (!showZones) toggleLayer('zoning')
+    }
+  }
 
   const componentLabel =
     project?.type === 'mall'
@@ -125,7 +335,33 @@ export function SitePlanPanel() {
         ? 'Society zones'
         : 'Township components'
 
-  const mapBody = hasCapture ? (
+  const show3d = planView === '3d' && canShow3d && Boolean(siteGlb)
+
+  const mapBody = show3d ? (
+    // Unmount card viewer while fullscreen so we don't run two WebGL contexts
+    orthoFullscreen ? (
+      <div className="absolute inset-0 bg-[#e8edf2]" aria-hidden />
+    ) : (
+      <SitePlan3DZoneView
+        modelUrl={siteGlb!.url}
+        orthoUrl={surveyOrthoSrc}
+        projectId={project?.id}
+        label={`3D · ${siteGlb!.label}`}
+        worldZones={worldZoneLayers}
+        className="absolute inset-0"
+        onWorldTap={onModelTap}
+      />
+    )
+  ) : surveyOrthoSrc ? (
+    <OrthoZoneMap
+      imageSrc={surveyOrthoSrc}
+      label={`Ortho · ${mission?.label ?? 'Survey'}`}
+      zones={zoneLayers}
+      frame="contain"
+      className="absolute inset-0"
+      onMapTap={villaMode ? onOrthoTap : undefined}
+    />
+  ) : hasCapture ? (
     <OrthoZoneMap
       stageId={orthoStageId}
       label={`Top view · ${mission?.label ?? orthoStageId}`}
@@ -145,12 +381,61 @@ export function SitePlanPanel() {
     />
   )
 
+  const planTitle = show3d
+    ? 'Site 3D · Home'
+    : surveyOrthoSrc
+      ? 'Survey ortho · Home'
+      : hasCapture
+        ? 'Top view ortho · Zones'
+        : 'Mock site plan · Zones'
+  const planCaption = show3d
+    ? 'Orbit the model · 3D zones are separate from 2D ortho · Mark zones → 3D model'
+    : surveyOrthoSrc
+      ? villaMode
+        ? 'Click a zone or villa · Mark zones → 2D ortho (separate from 3D)'
+        : 'Survey orthomosaic · scroll zoom · drag pan · Reset'
+      : hasCapture
+        ? 'Top-down ortho · scroll zoom · drag pan'
+        : 'Demo mock plan · click a zone · not Greenfield GLB'
+
   return (
     <Panel
-      title={hasCapture ? 'Top view ortho · Zones' : 'Mock site plan · Zones'}
+      title={planTitle}
       accent="sky"
       action={
         <div className="flex flex-wrap items-center gap-2">
+          {canShow3d ? (
+            <div
+              className="inline-flex rounded-lg border border-slate-200/80 bg-slate-50/90 p-0.5"
+              role="group"
+              aria-label="Home map mode"
+            >
+              <button
+                type="button"
+                className={cn(
+                  'rounded-md px-2 py-1 text-[10px] font-bold tracking-wide',
+                  planView === '2d'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700',
+                )}
+                onClick={() => setPlanView('2d')}
+              >
+                2D
+              </button>
+              <button
+                type="button"
+                className={cn(
+                  'rounded-md px-2 py-1 text-[10px] font-bold tracking-wide',
+                  planView === '3d'
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-500 hover:text-slate-700',
+                )}
+                onClick={() => setPlanView('3d')}
+              >
+                3D
+              </button>
+            </div>
+          ) : null}
           <button
             type="button"
             className={cn('layer-chip', showZones && 'is-active')}
@@ -181,11 +466,7 @@ export function SitePlanPanel() {
         <div className="absolute inset-0">{mapBody}</div>
 
         <div className="viz-caption">
-          <span>
-            {hasCapture
-              ? 'Top-down ortho · scroll zoom · drag pan'
-              : 'Demo mock plan · click a zone · not Greenfield GLB'}
-          </span>
+          <span>{planCaption}</span>
           <span>● Scrub timeline to change survey stage</span>
         </div>
 
@@ -199,7 +480,11 @@ export function SitePlanPanel() {
               className="absolute bottom-14 left-3 right-3 z-30 flex items-start gap-2 rounded-lg border border-slate-200/80 bg-white/95 px-3 py-2 shadow-md backdrop-blur-sm sm:left-auto sm:right-3 sm:max-w-[280px]"
             >
               <p className="min-w-0 flex-1 text-[11px] leading-snug text-slate-600">
-                No zones outlined yet. Use Edit outlines — Overview and tracer share the same map.
+                {villaMode
+                  ? planView === '3d'
+                    ? 'No 3D outlines yet. Mark zones → 3D model · Save model-footprints.json'
+                    : 'No 2D outlines yet. Mark zones → 2D ortho · Save villa-footprints.json'
+                  : 'No zones outlined yet. Use Edit outlines — Overview and tracer share the same map.'}
               </p>
               <button
                 type="button"
@@ -225,25 +510,92 @@ export function SitePlanPanel() {
                 Selected · {selectedZone.name}
               </span>
             )}
-            {hasCapture && (
+            {villaMode ? (
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 text-[10px] font-medium text-sky-600 transition hover:text-sky-800"
+                onClick={() => setVillaTraceOpen(true)}
+                title="Draw parent zones (North/South) and villas on the ortho"
+              >
+                <PenLine className="size-3 opacity-70" />
+                Mark zones
+              </button>
+            ) : canTraceZones ? (
               <button
                 type="button"
                 className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-400 transition hover:text-slate-600"
                 onClick={() => setTraceOpen(true)}
-                title="Edit zone outlines"
+                title="Trace zones on the ortho"
               >
                 <PenLine className="size-3 opacity-70" />
                 Edit outlines
               </button>
-            )}
+            ) : null}
           </div>
         </div>
+
+        {selectedVilla ? (
+          <div className="mb-2 rounded-xl border border-sky-200 bg-sky-50/80 px-3 py-2.5">
+            <p className="text-[10px] font-bold tracking-wide text-sky-700 uppercase">
+              Villa {selectedVilla.wing}
+            </p>
+            <p className="mt-0.5 text-[12px] font-semibold text-slate-800">{selectedVilla.section}</p>
+            <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+              <span className="text-slate-500">Progress</span>
+              <span className="font-bold text-slate-800">{selectedVilla.actualPct}%</span>
+              <span className="text-slate-500">Status</span>
+              <span className="font-semibold text-slate-800">{selectedVilla.status || '—'}</span>
+              {selectedVilla.committedPct != null ? (
+                <>
+                  <span className="text-slate-500">Committed</span>
+                  <span className="font-semibold text-slate-800">{selectedVilla.committedPct}%</span>
+                </>
+              ) : null}
+              {selectedVilla.delayMonths != null ? (
+                <>
+                  <span className="text-slate-500">Delay</span>
+                  <span className="font-semibold text-rose-700">{selectedVilla.delayMonths} mo</span>
+                </>
+              ) : null}
+              {selectedVilla.possessionCommitted ? (
+                <>
+                  <span className="text-slate-500">Possession</span>
+                  <span className="font-semibold text-slate-800">
+                    {selectedVilla.possessionActual || selectedVilla.possessionCommitted}
+                  </span>
+                </>
+              ) : null}
+            </div>
+            <p className="mt-2 text-[9px] text-slate-400">From Excel · click another box on the map</p>
+          </div>
+        ) : selectedParentZone ? (
+          <div className="mb-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2.5">
+            <p className="text-[10px] font-bold tracking-wide text-amber-800 uppercase">
+              Parent zone
+            </p>
+            <p className="mt-0.5 text-[12px] font-semibold text-slate-800">
+              {selectedParentZone.code} · {selectedParentZone.name}
+            </p>
+            <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
+              <span className="text-slate-500">Progress</span>
+              <span className="font-bold text-slate-800">{selectedParentZone.overallProgress}%</span>
+              <span className="text-slate-500">Status</span>
+              <span className="font-semibold text-slate-800">
+                <StatusBadge status={selectedParentZone.scheduleStatus} compact />
+              </span>
+            </div>
+            <p className="mt-2 text-[9px] text-slate-400">
+              Outer zone · click a villa inside for unit stats
+            </p>
+          </div>
+        ) : null}
+
         <div className="scrollbar-thin flex min-h-0 flex-1 flex-col gap-1.5 overflow-auto pr-0.5">
           {scaledZones.map((zone) => {
             const active = zone.id === selectedZoneId
             const fp = fpFor(zone.id)
-            const ready = hasCapture && fp ? isFootprintReady(fp) : false
-            const pads = hasCapture && fp ? readyChunks(fp).length : 0
+            const ready = canTraceZones && fp ? isFootprintReady(fp) : false
+            const pads = canTraceZones && fp ? readyChunks(fp).length : 0
             return (
               <div key={zone.id} className="flex flex-col gap-1">
                 <button
@@ -305,9 +657,24 @@ export function SitePlanPanel() {
       </div>
       </div>
 
-      {hasCapture && (
-        <ZoneTraceEditor open={traceOpen} onClose={() => setTraceOpen(false)} stageId="final" />
+      {canTraceZones && !villaMode && (
+        <ZoneTraceEditor
+          open={traceOpen}
+          onClose={() => setTraceOpen(false)}
+          stageId="final"
+          imageSrc={surveyOrthoSrc}
+        />
       )}
+      {villaMode && surveyOrthoSrc ? (
+        <VillaTraceEditor
+          open={villaTraceOpen}
+          onClose={() => setVillaTraceOpen(false)}
+          imageSrc={surveyOrthoSrc}
+          orthoRef="01-12-2026_TBSR_clipped ortho_withoutbackground.png"
+          modelUrl={siteGlb?.url ?? null}
+          modelRef={siteGlb?.id}
+        />
+      ) : null}
 
       {typeof document !== 'undefined' &&
         createPortal(
@@ -317,7 +684,15 @@ export function SitePlanPanel() {
                 key="ortho-fs"
                 role="dialog"
                 aria-modal
-                aria-label={hasCapture ? 'Fullscreen top view ortho' : 'Fullscreen mock site plan'}
+                aria-label={
+                  show3d
+                    ? 'Fullscreen site 3D'
+                    : surveyOrthoSrc
+                      ? 'Fullscreen survey ortho'
+                      : hasCapture
+                        ? 'Fullscreen top view ortho'
+                        : 'Fullscreen mock site plan'
+                }
                 className="fixed inset-0 z-[200] flex flex-col bg-slate-950"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
@@ -327,10 +702,21 @@ export function SitePlanPanel() {
                 <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-white">
                   <div>
                     <p className="font-display text-sm font-bold">
-                      {hasCapture ? 'Top view ortho' : 'Mock site plan'} · {mission?.label}
+                      {show3d
+                        ? 'Site 3D'
+                        : surveyOrthoSrc
+                          ? 'Survey ortho'
+                          : hasCapture
+                            ? 'Top view ortho'
+                            : 'Mock site plan'}{' '}
+                      · {mission?.label}
                     </p>
                     <p className="text-[10px] text-white/60">
-                      {hasCapture ? 'Scroll zoom · drag pan · Escape to exit' : 'Escape to exit'}
+                      {show3d
+                        ? 'Orbit · pan · scroll zoom · Escape to exit'
+                        : surveyOrthoSrc || hasCapture
+                          ? 'Scroll zoom · drag pan · Escape to exit'
+                          : 'Escape to exit'}
                     </p>
                   </div>
                   <button
@@ -343,7 +729,26 @@ export function SitePlanPanel() {
                 </div>
                 <div className="relative min-h-0 flex-1 p-3 sm:p-5">
                   <div className="relative h-full w-full overflow-hidden rounded-xl bg-[#d6d0c2]">
-                    {hasCapture ? (
+                    {show3d && siteGlb ? (
+                      <SitePlan3DZoneView
+                        modelUrl={siteGlb.url}
+                        orthoUrl={surveyOrthoSrc}
+                        projectId={project?.id}
+                        label={`3D · ${siteGlb.label}`}
+                        worldZones={worldZoneLayers}
+                        className="absolute inset-0"
+                        onWorldTap={onModelTap}
+                      />
+                    ) : surveyOrthoSrc ? (
+                      <OrthoZoneMap
+                        imageSrc={surveyOrthoSrc}
+                        label={`Ortho · ${mission?.label ?? ''}`}
+                        zones={zoneLayers}
+                        frame="contain"
+                        className="absolute inset-0"
+                        onMapTap={villaMode ? onOrthoTap : undefined}
+                      />
+                    ) : hasCapture ? (
                       <OrthoZoneMap
                         stageId={orthoStageId}
                         label={`Top view · ${mission?.label ?? ''}`}

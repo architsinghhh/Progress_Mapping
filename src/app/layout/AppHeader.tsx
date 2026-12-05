@@ -24,8 +24,11 @@ export function AppHeader() {
 
   const mission = missions[activeMissionIndex]
   const otherProjects = useMemo(
-    () => projects.filter((p) => p.id !== project?.id),
-    [projects, project?.id],
+    () =>
+      projects.filter(
+        (p) => p.id !== project?.id && (!project?.builderId || p.builderId === project.builderId),
+      ),
+    [projects, project?.id, project?.builderId],
   )
 
   // When the full header scrolls out, pin a slim timeline bar (no height flicker).
@@ -108,11 +111,15 @@ export function AppHeader() {
                           onClick={() => {
                             setMenuOpen(false)
                             exitToPortfolio()
-                            navigate('/')
+                            navigate(
+                              project?.builderId
+                                ? `/builders/${project.builderId}`
+                                : '/',
+                            )
                           }}
                         >
                           <LayoutGrid className="size-3.5" />
-                          All project sites
+                          Builder projects
                         </button>
                         {otherProjects.map((p) => (
                           <button
