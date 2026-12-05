@@ -54,13 +54,6 @@ export default defineConfig(({ mode }) => {
       include: ['three', '@react-three/fiber', '@react-three/drei', 'recharts'],
     },
     server: {
-      proxy: {
-        // Local auth: run `npm run dev:worker` (wrangler) alongside Vite
-        '/api': {
-          target: 'http://127.0.0.1:8787',
-          changeOrigin: true,
-        },
-      },
       watch: {
         // Zone JSON is published into public/ on Save — ignore so Vite doesn't full-reload
         ignored: [

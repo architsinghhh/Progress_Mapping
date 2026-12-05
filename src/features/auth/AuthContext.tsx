@@ -32,6 +32,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
 
   const refresh = useCallback(async () => {
+    // Local Vite: never gate on login — test models/UI without Worker + Mongo.
+    if (import.meta.env.DEV) {
+      setBypass(true)
+      setUser(null)
+      setLoading(false)
+      return
+    }
     try {
       const me = await fetchMe()
       if (me === 'bypass') {
