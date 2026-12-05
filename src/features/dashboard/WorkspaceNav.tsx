@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { useEffect, useId, useRef, type MouseEvent as ReactMouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
@@ -37,16 +37,18 @@ const tabs: {
   {
     id: 'siteprep',
     label: 'Site Preparation',
-    hint: 'Master plan, DEM & contours',
+    hint: 'Master plan & DEM stills',
     icon: Mountain,
   },
 ]
 
-/** Only one drawer portal — header mounts two burger buttons (shell + pinned). */
-let drawerHostClaimed = false
+type WorkspaceNavProps = {
+  /** Only the primary header instance should own the drawer portal. */
+  hostDrawer?: boolean
+}
 
 /** Hamburger in the top header — opens left workspace sidebar. */
-export function WorkspaceNav() {
+export function WorkspaceNav({ hostDrawer = false }: WorkspaceNavProps) {
   const workspaceTab = useAppStore((s) => s.workspaceTab)
   const setWorkspaceTab = useAppStore((s) => s.setWorkspaceTab)
   const project = useAppStore((s) => s.project)
@@ -55,19 +57,9 @@ export function WorkspaceNav() {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const edgeOpenTimer = useRef<number | null>(null)
   const leaveCloseTimer = useRef<number | null>(null)
-  const [isDrawerHost] = useState(() => {
-    if (drawerHostClaimed) return false
-    drawerHostClaimed = true
-    return true
-  })
+  const isDrawerHost = hostDrawer
   const panelId = useId()
   const activeTab = tabs.find((t) => t.id === workspaceTab) ?? tabs[0]
-
-  useEffect(() => {
-    return () => {
-      if (isDrawerHost) drawerHostClaimed = false
-    }
-  }, [isDrawerHost])
 
   const clearEdgeTimer = () => {
     if (edgeOpenTimer.current != null) {

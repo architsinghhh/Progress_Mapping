@@ -32,7 +32,7 @@ export const byTheWatersProject: Project = {
   zoneCount: 0,
   lastSurveyDate: '2026-11-02',
   headline: 'Zones from Excel · Projects / Suryam / By the Waters',
-  remark: 'Sheet1 Villa No. + Remark drives blocks — reload after replacing the file',
+  remark: 'Sheet1 Villa No. + Remark drives block zones and status',
   coverTone: 'sky',
   hasSiteCapture: false,
   excelSource: BY_THE_WATERS_ANALYSIS_XLSX,

@@ -20,10 +20,19 @@ export function SitePrepDemPanel() {
     surveyDems || hasCapture
       ? demUrlForMission({
           projectId: project?.id,
+          // Fall back to latest DEM when scrubbing Excel-only dates (e.g. 30 Aug)
           missionDate: mission?.date,
           missionIndex: activeMissionIndex,
           modelStageId: currentStage,
-        })
+        }) ??
+        (surveyDems
+          ? demUrlForMission({
+              projectId: project?.id,
+              missionDate: undefined,
+              missionIndex: activeMissionIndex,
+              modelStageId: currentStage,
+            })
+          : null)
       : null
 
   return (

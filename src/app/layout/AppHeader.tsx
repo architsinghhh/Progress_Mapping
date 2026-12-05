@@ -70,7 +70,7 @@ export function AppHeader() {
         <div className="topbar">
           <div className="topbar__main">
             <div className="topbar-brand">
-              <WorkspaceNav />
+              <WorkspaceNav hostDrawer />
               <AjnhawkLogo
                 size="md"
                 title="All project sites"

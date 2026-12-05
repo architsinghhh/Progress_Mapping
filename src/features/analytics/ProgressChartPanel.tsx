@@ -62,6 +62,19 @@ export function ProgressChartPanel() {
 
   const visible = focusKey ? SERIES.filter(([key]) => key === focusKey) : SERIES
 
+  if (!snapshots.length) {
+    return (
+      <Panel title={title} accent="blue" className="h-auto" bodyClassName="p-5">
+        <p className="text-sm font-semibold text-slate-800">Component curves not linked</p>
+        <p className="mt-1 text-[12px] leading-relaxed text-slate-500">
+          Progress over time for this site comes from the villa workbook and survey
+          timeline above. Component planned-vs-actual curves will show here once that
+          series is published.
+        </p>
+      </Panel>
+    )
+  }
+
   return (
     <Panel
       title={title}

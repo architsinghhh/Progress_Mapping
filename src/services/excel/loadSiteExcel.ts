@@ -131,23 +131,9 @@ export function parseWorkbookArrayBuffer(buf: ArrayBuffer): SiteWorkbookParseRes
   if (analysisName) {
     const analysisRows = sheetRows(wb, analysisName)
     if (isVillaProgressAnalysisSheet(analysisRows)) {
-      const summaryName = wb.SheetNames.find((n) => n.toLowerCase() === 'summary')
-      let asOf: string | undefined
-      if (summaryName) {
-        const summary = sheetRows(wb, summaryName)
-        const line = summary.find((r) =>
-          cellHas(r, /drone|audit date|01-dec|dec-2026|02-nov|nov-2026|aug-2026/i),
-        )
-        if (line) {
-          const text = line.map((c) => (c == null ? '' : String(c))).join(' ')
-          // Prefer the latest dated token in the summary banner when several exist
-          const matches = [...text.matchAll(/(\d{1,2}[-/ ][A-Za-z]{3,}[-/ ]\d{2,4})/gi)].map(
-            (m) => m[1],
-          )
-          asOf = matches[matches.length - 1] ?? undefined
-        }
-      }
-      return parseVillaProgressAnalysis(analysisRows, analysisName, asOf)
+      // Prefer progress-column dates inside Villa Analysis (Summary banners often
+      // list baseline + audit and would otherwise overwrite the latest %).
+      return parseVillaProgressAnalysis(analysisRows, analysisName)
     }
   }
 

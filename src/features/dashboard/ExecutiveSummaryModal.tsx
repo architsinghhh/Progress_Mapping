@@ -201,7 +201,7 @@ export function ExecutiveSummaryModal() {
               </section>
 
               <p className="text-[10px] text-slate-400">
-                Demo pack generated from mock survey intelligence. Replace with live API / orthos when
+                Generated from the active project workspace (Excel status + survey stills where linked). Replace with live API feeds when
                 source data is available.
               </p>
             </div>

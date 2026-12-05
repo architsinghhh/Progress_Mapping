@@ -201,7 +201,7 @@ const emptyWorkspace = {
   pulseCriticalPath: false,
   orthoFullscreen: false,
   summaryOpen: false,
-  workspaceMenuOpen: true,
+  workspaceMenuOpen: false,
   workRemarks: {} as Record<string, string>,
   ready: false,
 }
@@ -222,10 +222,23 @@ export const useAppStore = create<AppState>((set, get) => ({
       projectApi.listBuilders(),
       projectApi.listProjects(),
     ])
+    // Prefetch Excel summaries so portfolio cards aren't stuck at 0% / 0 zones
+    const enriched = await Promise.all(
+      projects.map(async (p) => {
+        const url = p.excelSource ?? excelSourceForProject(p.id)
+        if (!url) return p
+        try {
+          const parsed = await loadSiteExcelFromUrl(url)
+          return applyExcelZonesToProject(p, parsed.zones, parsed.asOf)
+        } catch {
+          return p
+        }
+      }),
+    )
     set({
       builders,
       builder: builders[0] ?? null,
-      projects,
+      projects: enriched,
       portfolioReady: true,
       loading: false,
       activeProjectId: null,
@@ -310,8 +323,12 @@ export const useAppStore = create<AppState>((set, get) => ({
         projectApi.getFloorComparisons(projectId, selectedZoneId),
       ])
     }
+    const portfolioProjects = get().projects.map((p) =>
+      p.id === nextProject.id ? nextProject : p,
+    )
     set({
       project: nextProject,
+      projects: portfolioProjects.length ? portfolioProjects : get().projects,
       zones: nextZones,
       zonesFromExcel,
       excelLoadError,
@@ -325,12 +342,13 @@ export const useAppStore = create<AppState>((set, get) => ({
       progress,
       missions: nextMissions,
       terrain,
-      snapshots,
+      // Excel workspaces: drop mock delay/volume packs so Home KPIs stay workbook-true
+      snapshots: zonesFromExcel ? [] : snapshots,
       insights: nextInsights,
       comparisons,
       floors,
-      forecasts,
-      volumes,
+      forecasts: zonesFromExcel ? [] : forecasts,
+      volumes: zonesFromExcel ? [] : volumes,
       activeMissionIndex: last,
       compareThenIndex: 0,
       compareNowIndex: last,
@@ -346,6 +364,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       pulseCriticalPath: false,
       orthoFullscreen: false,
       summaryOpen: false,
+      workspaceMenuOpen: false,
       workRemarks: loadWorkRemarks(projectId),
       ready: true,
       loading: false,

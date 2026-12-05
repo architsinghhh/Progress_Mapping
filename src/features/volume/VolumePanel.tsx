@@ -10,6 +10,7 @@ export function VolumePanel() {
   const activeMissionIndex = useAppStore((s) => s.activeMissionIndex)
   const selectedZoneId = useAppStore((s) => s.selectedZoneId)
   const selectZone = useAppStore((s) => s.selectZone)
+  const zonesFromExcel = useAppStore((s) => s.zonesFromExcel)
 
   const factor = missionFactor(activeMissionIndex, missions.length)
 
@@ -25,6 +26,24 @@ export function VolumePanel() {
 
   const cutShare =
     doneCut + doneFill <= 0 ? 50 : Math.round((doneCut / (doneCut + doneFill)) * 100)
+
+  if (!volumes.length) {
+    return (
+      <Panel
+        title="Cut–Fill volumes"
+        accent="sky"
+        className="h-full"
+        bodyClassName="flex flex-col justify-center gap-2 p-5"
+      >
+        <p className="text-sm font-semibold text-slate-800">Volume compute not linked yet</p>
+        <p className="text-[12px] leading-relaxed text-slate-500">
+          {zonesFromExcel
+            ? 'Sage Site Prep shows survey DEM stills and the master plan. Cut–fill quantities will appear here once DEM volume processing is wired.'
+            : 'No cut–fill package is attached to this site yet.'}
+        </p>
+      </Panel>
+    )
+  }
 
   return (
     <Panel

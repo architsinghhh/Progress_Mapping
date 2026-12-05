@@ -260,7 +260,7 @@ export function FloorWisePanel() {
       action={
         <span className="text-[10px] font-semibold text-[#94a3b8]">
           {villaMode
-            ? `${missionLabel} · Excel Sheet2 villas`
+            ? `${missionLabel} · Excel villa rows`
             : packageMode
               ? `${missionLabel} · Excel Sheet1 package`
               : `${missionLabel} · zone → wing → floor flow`}

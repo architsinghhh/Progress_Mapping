@@ -42,6 +42,10 @@ export function KpiStrip() {
     : 0
   const behindZones = scaled.filter((z) => z.scheduleStatus === 'behind')
   const behind = behindZones.length
+  const delayedVillas = useMemo(
+    () => excelVillas.filter((v) => /delay/i.test(v.status)).length,
+    [excelVillas],
+  )
   const peakSlip = forecasts.reduce((m, f) => Math.max(m, f.slipDays), 0)
   const criticalSlip = forecasts
     .filter((f) => f.criticalPath)
@@ -50,8 +54,8 @@ export function KpiStrip() {
     ? Math.max(0, Math.max(criticalSlip, peakSlip) - 3)
     : Math.max(criticalSlip, peakSlip)
   const totalAcres = project?.totalAreaAcres ?? 0
-  const displayBehind = whatIfActive ? Math.max(0, behind - 1) : behind
-  const displayAvg = whatIfActive ? Math.min(100, avg + 4) : avg
+  const displayBehind = !zonesFromExcel && whatIfActive ? Math.max(0, behind - 1) : behind
+  const displayAvg = !zonesFromExcel && whatIfActive ? Math.min(100, avg + 4) : avg
   const statusSnap = isExcelStatusSnapshotMission(mission)
 
   return (
@@ -123,15 +127,34 @@ export function KpiStrip() {
             <CalendarClock className="size-4" />
           </span>
           <span className="kpi-tile__body">
-            <span className="kpi-tile__label">Schedule variance</span>
-            <span className="kpi-tile__value">
-              {varianceDays === 0 ? '0d' : `${varianceDays}d`}
+            <span className="kpi-tile__label">
+              {zonesFromExcel ? 'Delayed villas' : 'Schedule variance'}
             </span>
-            <span className={cn('kpi-tile__meta', varianceDays ? 'is-warn' : 'is-good')}>
-              {varianceDays === 0 ? 'Planned = actual' : 'Net delay vs plan'}
+            <span className="kpi-tile__value">
+              {zonesFromExcel
+                ? delayedVillas
+                : varianceDays === 0
+                  ? '0d'
+                  : `${varianceDays}d`}
+            </span>
+            <span
+              className={cn(
+                'kpi-tile__meta',
+                (zonesFromExcel ? delayedVillas : varianceDays) ? 'is-warn' : 'is-good',
+              )}
+            >
+              {zonesFromExcel
+                ? delayedVillas
+                  ? 'From workbook status'
+                  : 'No delayed plots'
+                : varianceDays === 0
+                  ? 'Planned = actual'
+                  : 'Net delay vs plan'}
             </span>
           </span>
-          <span className="kpi-tile__action">Open variance</span>
+          <span className="kpi-tile__action">
+            {zonesFromExcel ? 'Open list' : 'Open variance'}
+          </span>
         </button>
       </div>
 
@@ -175,7 +198,7 @@ export function KpiStrip() {
             <header className="kpi-stage__head">
               <div>
                 <p className="kpi-stage__eyebrow">Home · Schedule</p>
-                <h3>Schedule variance</h3>
+                <h3>{zonesFromExcel ? 'Delayed villas' : 'Schedule variance'}</h3>
               </div>
               <button
                 type="button"
@@ -189,73 +212,121 @@ export function KpiStrip() {
 
             <div className="variance-board">
               <div className="variance-board__list">
-                {forecasts.map((f) => {
-                  const zone = scaled.find((z) => z.id === f.zoneId)
-                  const slip =
-                    whatIfActive && f.zoneId === 'zone_a'
-                      ? Math.max(0, f.slipDays - 3)
-                      : f.slipDays
-                  return (
-                    <button
-                      key={f.id}
-                      type="button"
-                      className="variance-card"
-                      onClick={() => void selectZone(f.zoneId)}
-                    >
-                      <div className="variance-card__top">
-                        <div>
-                          <p className="variance-card__zone">
-                            {zone ? `${zone.code} · ${zone.name}` : 'Zone'}
-                          </p>
-                          <p className="variance-card__phase">{f.phase}</p>
-                        </div>
-                        <span className={cn('variance-badge', slip === 0 ? 'good' : slip > 7 ? 'bad' : 'warn')}>
-                          {slip === 0 ? 'On plan' : `${slip}d late`}
-                        </span>
-                      </div>
-                      <div className="variance-card__cols">
-                        <div>
-                          <span>Planned</span>
-                          <strong>Day {mission?.dayOffset ?? 0}</strong>
-                          <em>On target path</em>
-                        </div>
-                        <div>
-                          <span>Actual</span>
-                          <strong>{slip === 0 ? 'Matched' : `+${slip}d`}</strong>
-                          <em>{slip === 0 ? 'No open slip' : f.slipRange}</em>
-                        </div>
-                      </div>
-                      <p className="variance-card__note">{f.impact}</p>
-                    </button>
-                  )
-                })}
+                {zonesFromExcel
+                  ? excelVillas
+                      .filter((v) => /delay/i.test(v.status))
+                      .sort((a, b) => a.actualPct - b.actualPct)
+                      .slice(0, 12)
+                      .map((v) => (
+                        <button
+                          key={`${v.section}-${v.wing}`}
+                          type="button"
+                          className="variance-card"
+                          onClick={() => {
+                            const z = scaled.find(
+                              (zone) =>
+                                zone.name.toLowerCase() === v.section.toLowerCase(),
+                            )
+                            if (z) void selectZone(z.id)
+                          }}
+                        >
+                          <div className="variance-card__top">
+                            <div>
+                              <p className="variance-card__zone">
+                                {v.wing} · {v.section}
+                              </p>
+                              <p className="variance-card__phase">
+                                {v.milestone || v.status}
+                              </p>
+                            </div>
+                            <span className="variance-badge bad">{v.actualPct}%</span>
+                          </div>
+                          {v.remark ? (
+                            <p className="variance-card__note">{v.remark}</p>
+                          ) : null}
+                        </button>
+                      ))
+                  : forecasts.map((f) => {
+                      const zone = scaled.find((z) => z.id === f.zoneId)
+                      const slip =
+                        whatIfActive && f.zoneId === 'zone_a'
+                          ? Math.max(0, f.slipDays - 3)
+                          : f.slipDays
+                      return (
+                        <button
+                          key={f.id}
+                          type="button"
+                          className="variance-card"
+                          onClick={() => void selectZone(f.zoneId)}
+                        >
+                          <div className="variance-card__top">
+                            <div>
+                              <p className="variance-card__zone">
+                                {zone ? `${zone.code} · ${zone.name}` : 'Zone'}
+                              </p>
+                              <p className="variance-card__phase">{f.phase}</p>
+                            </div>
+                            <span
+                              className={cn(
+                                'variance-badge',
+                                slip === 0 ? 'good' : slip > 7 ? 'bad' : 'warn',
+                              )}
+                            >
+                              {slip === 0 ? 'On plan' : `${slip}d late`}
+                            </span>
+                          </div>
+                          <div className="variance-card__cols">
+                            <div>
+                              <span>Planned</span>
+                              <strong>Day {mission?.dayOffset ?? 0}</strong>
+                              <em>On target path</em>
+                            </div>
+                            <div>
+                              <span>Actual</span>
+                              <strong>{slip === 0 ? 'Matched' : `+${slip}d`}</strong>
+                              <em>{slip === 0 ? 'No open slip' : f.slipRange}</em>
+                            </div>
+                          </div>
+                          <p className="variance-card__note">{f.impact}</p>
+                        </button>
+                      )
+                    })}
               </div>
 
-              <div className={cn('whatif-panel', whatIfActive && 'is-on')}>
-                <div className="whatif-panel__top">
-                  <div>
-                    <p className="whatif-panel__kicker">What-if simulator</p>
-                    <h4>{whatIfActive ? 'Crew shift active' : 'Protect critical path'}</h4>
+              {!zonesFromExcel ? (
+                <div className={cn('whatif-panel', whatIfActive && 'is-on')}>
+                  <div className="whatif-panel__top">
+                    <div>
+                      <p className="whatif-panel__kicker">What-if simulator</p>
+                      <h4>{whatIfActive ? 'Crew shift active' : 'Protect critical path'}</h4>
+                    </div>
+                    <button
+                      type="button"
+                      className={cn('whatif-switch', whatIfActive && 'is-on')}
+                      onClick={toggleWhatIf}
+                      aria-pressed={whatIfActive}
+                      aria-label={whatIfActive ? 'Turn what-if off' : 'Turn what-if on'}
+                    >
+                      <span className="whatif-switch__track">
+                        <span className="whatif-switch__knob" />
+                      </span>
+                      <span className="whatif-switch__label">
+                        {whatIfActive ? 'ON' : 'OFF'}
+                      </span>
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className={cn('whatif-switch', whatIfActive && 'is-on')}
-                    onClick={toggleWhatIf}
-                    aria-pressed={whatIfActive}
-                    aria-label={whatIfActive ? 'Turn what-if off' : 'Turn what-if on'}
-                  >
-                    <span className="whatif-switch__track">
-                      <span className="whatif-switch__knob" />
-                    </span>
-                    <span className="whatif-switch__label">{whatIfActive ? 'ON' : 'OFF'}</span>
-                  </button>
+                  <p>
+                    {whatIfActive
+                      ? 'Moving 20 workers from buffer zones into the critical package — variance −3 days in this model.'
+                      : 'Simulate shifting 20 workers from a buffer package onto the critical path and preview the variance change.'}
+                  </p>
                 </div>
-                <p>
-                  {whatIfActive
-                    ? 'Moving 20 workers from buffer zones into the critical package — variance −3 days in this model.'
-                    : 'Simulate shifting 20 workers from a buffer package onto the critical path and preview the variance change.'}
+              ) : (
+                <p className="px-1 text-[11px] leading-relaxed text-slate-500">
+                  Delay list comes from the Villa Analysis schedule status column — not a
+                  modelled day-slip forecast.
                 </p>
-              </div>
+              )}
             </div>
           </motion.div>
         ) : null}
