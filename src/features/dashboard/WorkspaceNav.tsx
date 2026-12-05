@@ -3,9 +3,9 @@ import { createPortal } from 'react-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ClipboardList,
+  Compass,
   Home,
   Layers,
-  Menu,
   Mountain,
   X,
 } from 'lucide-react'
@@ -18,12 +18,28 @@ import { useAppStore, type WorkspaceTab } from '@/store/appStore'
 const tabs: {
   id: WorkspaceTab
   label: string
+  hint: string
   icon: typeof Home
 }[] = [
-  { id: 'overview', label: 'Home', icon: Home },
-  { id: 'survey', label: 'Periodic Progress Monitoring', icon: Layers },
-  { id: 'progress', label: 'Construction Progress', icon: ClipboardList },
-  { id: 'siteprep', label: 'Site Preparation', icon: Mountain },
+  { id: 'overview', label: 'Home', hint: 'Ortho, zones & live KPIs', icon: Home },
+  {
+    id: 'survey',
+    label: 'Periodic Progress Monitoring',
+    hint: 'Survey compare across dates',
+    icon: Layers,
+  },
+  {
+    id: 'progress',
+    label: 'Construction Progress',
+    hint: 'Villa / package floor-wise',
+    icon: ClipboardList,
+  },
+  {
+    id: 'siteprep',
+    label: 'Site Preparation',
+    hint: 'Master plan, DEM & contours',
+    icon: Mountain,
+  },
 ]
 
 /** Only one drawer portal — header mounts two burger buttons (shell + pinned). */
@@ -33,6 +49,7 @@ let drawerHostClaimed = false
 export function WorkspaceNav() {
   const workspaceTab = useAppStore((s) => s.workspaceTab)
   const setWorkspaceTab = useAppStore((s) => s.setWorkspaceTab)
+  const project = useAppStore((s) => s.project)
   const open = useAppStore((s) => s.workspaceMenuOpen)
   const setOpen = useAppStore((s) => s.setWorkspaceMenuOpen)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -44,6 +61,7 @@ export function WorkspaceNav() {
     return true
   })
   const panelId = useId()
+  const activeTab = tabs.find((t) => t.id === workspaceTab) ?? tabs[0]
 
   useEffect(() => {
     return () => {
@@ -89,12 +107,9 @@ export function WorkspaceNav() {
       if (e.key === 'Escape') setOpen(false)
     }
     document.addEventListener('keydown', onKey)
-    // Do not lock body overflow here — restoring it after tab changes was
-    // stranding overflow:hidden and killing the page scrollbar.
     return () => document.removeEventListener('keydown', onKey)
   }, [open, isDrawerHost, setOpen])
 
-  // Whenever the menu closes, make sure the page can scroll again.
   useEffect(() => {
     if (open || !isDrawerHost) return
     forceUnlockBodyScroll()
@@ -121,7 +136,7 @@ export function WorkspaceNav() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
+              transition={{ duration: 0.22 }}
               onClick={() => {
                 clearLeaveCloseTimer()
                 setOpen(false)
@@ -134,20 +149,53 @@ export function WorkspaceNav() {
               role="dialog"
               aria-modal="true"
               aria-label="Workspace menu"
-              initial={{ x: '-105%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '-105%' }}
-              transition={{ type: 'spring', stiffness: 400, damping: 36, mass: 0.82 }}
+              initial={{ x: '-105%', opacity: 0.85 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: '-105%', opacity: 0.9 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 34, mass: 0.78 }}
               onMouseEnter={clearLeaveCloseTimer}
               onMouseLeave={scheduleLeaveClose}
             >
+              <div className="workspace-drawer__glow" aria-hidden />
+              <div className="workspace-drawer__grid" aria-hidden />
+
               <div className="workspace-drawer__brand">
                 <AjnhawkLogo size="sm" className="workspace-drawer__logo" />
-                <div>
+                <div className="min-w-0 flex-1">
                   <p className="workspace-drawer__brand-name">{AJNHAWK_COMPANY_NAME}</p>
                   <p className="workspace-drawer__brand-tag">{AJNHAWK_TAGLINE}</p>
                 </div>
+                <button
+                  type="button"
+                  className="workspace-drawer__close"
+                  aria-label="Close menu"
+                  onClick={() => {
+                    clearLeaveCloseTimer()
+                    setOpen(false)
+                  }}
+                >
+                  <X className="size-4" strokeWidth={2.25} />
+                </button>
               </div>
+
+              {project ? (
+                <div className="workspace-drawer__project">
+                  <span className="workspace-drawer__project-kicker">
+                    <Compass className="size-3 opacity-80" strokeWidth={2} />
+                    Active site
+                  </span>
+                  <p className="workspace-drawer__project-name">{project.name}</p>
+                  <p className="workspace-drawer__project-meta">
+                    {project.location}
+                    {project.totalAreaAcres ? ` · ${project.totalAreaAcres} acres` : ''}
+                  </p>
+                  <p className="workspace-drawer__project-now">
+                    Viewing · {activeTab.label}
+                  </p>
+                </div>
+              ) : null}
+
+              <p className="workspace-drawer__section-label">Workspace</p>
 
               <nav className="workspace-drawer__nav" aria-label="Workspace sections">
                 {tabs.map((tab, i) => {
@@ -159,17 +207,30 @@ export function WorkspaceNav() {
                       type="button"
                       className={cn('workspace-drawer__link', isActive && 'is-active')}
                       aria-current={isActive ? 'page' : undefined}
-                      initial={{ opacity: 0, x: -12 }}
+                      initial={{ opacity: 0, x: -14 }}
                       animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: 0.04 + i * 0.04, duration: 0.28 }}
+                      transition={{ delay: 0.05 + i * 0.045, duration: 0.28 }}
                       onClick={() => go(tab.id)}
                     >
-                      <Icon className="workspace-drawer__link-icon" strokeWidth={1.85} />
-                      <span>{tab.label}</span>
+                      <span className="workspace-drawer__link-icon-wrap" aria-hidden>
+                        <Icon className="workspace-drawer__link-icon" strokeWidth={1.9} />
+                      </span>
+                      <span className="workspace-drawer__link-copy">
+                        <span className="workspace-drawer__link-label">{tab.label}</span>
+                        <span className="workspace-drawer__link-hint">{tab.hint}</span>
+                      </span>
+                      {isActive ? (
+                        <span className="workspace-drawer__link-pill">Now</span>
+                      ) : null}
                     </motion.button>
                   )
                 })}
               </nav>
+
+              <div className="workspace-drawer__footer">
+                <span>Esc to close</span>
+                <span>Edge peek opens menu</span>
+              </div>
             </motion.aside>
           </div>
         ) : null}
@@ -194,7 +255,11 @@ export function WorkspaceNav() {
         }}
         onMouseEnter={clearLeaveCloseTimer}
       >
-        {open ? <X className="size-5" strokeWidth={2.25} /> : <Menu className="size-5" strokeWidth={2.25} />}
+        <span className="workspace-burger__bars" aria-hidden>
+          <span className="workspace-burger__bar workspace-burger__bar--top" />
+          <span className="workspace-burger__bar workspace-burger__bar--mid" />
+          <span className="workspace-burger__bar workspace-burger__bar--bot" />
+        </span>
       </button>
       {isDrawerHost &&
         !open &&

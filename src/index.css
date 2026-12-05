@@ -756,7 +756,7 @@ body {
   }
 }
 
-/* ── Workspace hamburger → left sidebar (ACUMARX-style) ────────────────────── */
+/* ── Workspace hamburger → left sidebar ───────────────────────────────────── */
 
 /* Burger lives in topbar (z~40/70); raise the whole bar above the drawer scrim when open. */
 .topbar-shell:has(.workspace-burger.is-open),
@@ -769,31 +769,106 @@ body {
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 2.45rem;
-  height: 2.45rem;
+  width: 2.55rem;
+  height: 2.55rem;
   flex-shrink: 0;
-  border: 1px solid rgba(15, 23, 42, 0.12);
-  border-radius: 0.75rem;
-  background: #fff;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 0.9rem;
+  background:
+    linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
   color: #0f172a;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.08);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 4px 14px rgba(15, 23, 42, 0.08);
   transition:
-    background 0.18s ease,
-    color 0.18s ease,
-    transform 0.18s ease,
-    box-shadow 0.18s ease;
+    background 0.22s ease,
+    color 0.22s ease,
+    transform 0.22s ease,
+    box-shadow 0.22s ease,
+    border-color 0.22s ease;
 }
 
 .workspace-burger:hover {
   transform: translateY(-1px);
-  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.12);
+  border-color: rgba(14, 165, 233, 0.35);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.95) inset,
+    0 10px 22px rgba(15, 23, 42, 0.12);
+}
+
+.workspace-burger:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
 }
 
 .workspace-burger.is-open {
-  background: #0b1b33;
+  background: linear-gradient(160deg, #0b1b33 0%, #123154 100%);
   color: #fff;
   border-color: #0b1b33;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.08) inset,
+    0 10px 24px rgba(8, 20, 40, 0.35);
+}
+
+.workspace-burger__bars {
+  position: relative;
+  display: block;
+  width: 1.05rem;
+  height: 0.78rem;
+}
+
+.workspace-burger__bar {
+  position: absolute;
+  left: 0;
+  display: block;
+  width: 100%;
+  height: 1.75px;
+  border-radius: 99px;
+  background: currentColor;
+  transform-origin: center;
+  transition:
+    transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.18s ease,
+    top 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    width 0.28s ease;
+}
+
+.workspace-burger__bar--top {
+  top: 0;
+  width: 78%;
+}
+
+.workspace-burger__bar--mid {
+  top: calc(50% - 0.875px);
+}
+
+.workspace-burger__bar--bot {
+  top: calc(100% - 1.75px);
+  width: 62%;
+  margin-left: 0;
+}
+
+.workspace-burger:hover .workspace-burger__bar--top,
+.workspace-burger:hover .workspace-burger__bar--bot {
+  width: 100%;
+}
+
+.workspace-burger.is-open .workspace-burger__bar--top {
+  top: calc(50% - 0.875px);
+  width: 100%;
+  transform: rotate(45deg);
+}
+
+.workspace-burger.is-open .workspace-burger__bar--mid {
+  opacity: 0;
+  transform: scaleX(0.2);
+}
+
+.workspace-burger.is-open .workspace-burger__bar--bot {
+  top: calc(50% - 0.875px);
+  width: 100%;
+  transform: rotate(-45deg);
 }
 
 .workspace-drawer-root {
@@ -809,34 +884,63 @@ body {
   border: 0;
   cursor: pointer;
   pointer-events: auto;
-  background: rgba(8, 15, 30, 0.42);
-  backdrop-filter: blur(3px);
+  background:
+    radial-gradient(ellipse at 12% 20%, rgba(14, 165, 233, 0.16), transparent 42%),
+    rgba(6, 12, 24, 0.52);
+  backdrop-filter: blur(5px);
 }
 
 .workspace-drawer {
   position: absolute;
-  top: 0.65rem;
-  left: 0.65rem;
-  bottom: 0.65rem;
-  width: min(15.5rem, calc(100vw - 1.5rem));
+  top: 0.55rem;
+  left: 0.55rem;
+  bottom: 0.55rem;
+  width: min(18.25rem, calc(100vw - 1.2rem));
   display: flex;
   flex-direction: column;
   pointer-events: auto;
   overflow: hidden;
-  border-radius: 0 1.15rem 1.15rem 0;
-  background: linear-gradient(180deg, #0a1628 0%, #0c1c36 55%, #0a1526 100%);
+  border-radius: 0 1.25rem 1.25rem 0;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  border-left: 0;
+  background: linear-gradient(165deg, #091422 0%, #0c1c34 48%, #08131f 100%);
   box-shadow:
-    12px 0 40px rgba(2, 8, 20, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    18px 0 48px rgba(2, 8, 20, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
   color: #f8fafc;
 }
 
+.workspace-drawer__glow {
+  pointer-events: none;
+  position: absolute;
+  top: -18%;
+  left: -30%;
+  width: 70%;
+  height: 42%;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.22), transparent 68%);
+  filter: blur(2px);
+}
+
+.workspace-drawer__grid {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0.18;
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.55), transparent 72%);
+}
+
 .workspace-drawer__brand {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 0.7rem;
-  padding: 1.15rem 1rem 1rem;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  padding: 1.05rem 0.9rem 0.95rem 1rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
 }
 
 .workspace-drawer__logo {
@@ -856,19 +960,106 @@ body {
 }
 
 .workspace-drawer__brand-tag {
-  margin: 0.2rem 0 0;
+  margin: 0.22rem 0 0;
   font-size: 0.52rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(226, 232, 240, 0.58);
+  line-height: 1.35;
+}
+
+.workspace-drawer__close {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 0.65rem;
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(248, 250, 252, 0.88);
+  cursor: pointer;
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease;
+}
+
+.workspace-drawer__close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #fff;
+}
+
+.workspace-drawer__project {
+  position: relative;
+  z-index: 1;
+  margin: 0.85rem 0.75rem 0.35rem;
+  padding: 0.8rem 0.85rem;
+  border-radius: 0.95rem;
+  border: 1px solid rgba(56, 189, 248, 0.18);
+  background:
+    linear-gradient(135deg, rgba(14, 165, 233, 0.14), rgba(255, 255, 255, 0.03));
+}
+
+.workspace-drawer__project-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 0.58rem;
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: rgba(226, 232, 240, 0.62);
+  color: rgba(125, 211, 252, 0.92);
+}
+
+.workspace-drawer__project-name {
+  margin: 0.35rem 0 0;
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1.2;
+}
+
+.workspace-drawer__project-meta {
+  margin: 0.2rem 0 0;
+  font-size: 0.68rem;
+  color: rgba(203, 213, 225, 0.78);
+  line-height: 1.35;
+}
+
+.workspace-drawer__project-now {
+  margin: 0.55rem 0 0;
+  padding-top: 0.45rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.18);
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: rgba(186, 230, 253, 0.88);
+}
+
+.workspace-drawer__section-label {
+  position: relative;
+  z-index: 1;
+  margin: 0.85rem 1rem 0.25rem;
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(148, 163, 184, 0.78);
 }
 
 .workspace-drawer__nav {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
-  padding: 0.55rem 0.55rem 0.35rem;
+  gap: 0.3rem;
+  padding: 0.4rem 0.65rem 0.5rem;
   overflow: auto;
+  flex: 1;
 }
 
 .workspace-drawer__utils {
@@ -880,24 +1071,21 @@ body {
 .workspace-drawer__link {
   display: flex;
   align-items: flex-start;
-  gap: 0.75rem;
+  gap: 0.7rem;
   width: 100%;
-  border: 0;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
-  border-radius: 0.55rem;
-  padding: 0.85rem 0.7rem;
+  border: 1px solid transparent;
+  border-radius: 0.85rem;
+  padding: 0.72rem 0.65rem;
   background: transparent;
   color: rgba(248, 250, 252, 0.92);
   text-align: left;
   cursor: pointer;
-  font-family: var(--font-display);
-  font-size: 0.82rem;
-  font-weight: 600;
-  line-height: 1.25;
   transition:
     background 0.18s ease,
+    border-color 0.18s ease,
     color 0.18s ease,
-    transform 0.18s ease;
+    transform 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .workspace-drawer__nav .workspace-drawer__link:last-child {
@@ -909,22 +1097,101 @@ body {
 }
 
 .workspace-drawer__link:hover {
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(148, 163, 184, 0.16);
   transform: translateX(2px);
 }
 
 .workspace-drawer__link.is-active {
-  background: rgba(56, 189, 248, 0.14);
+  background: linear-gradient(105deg, rgba(14, 165, 233, 0.22), rgba(14, 165, 233, 0.08));
+  border-color: rgba(56, 189, 248, 0.32);
   color: #fff;
-  box-shadow: inset 3px 0 0 #38bdf8;
+  box-shadow:
+    inset 3px 0 0 #38bdf8,
+    0 8px 20px rgba(2, 12, 28, 0.25);
+}
+
+.workspace-drawer__link-icon-wrap {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  border-radius: 0.65rem;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  color: rgba(226, 232, 240, 0.92);
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease;
+}
+
+.workspace-drawer__link.is-active .workspace-drawer__link-icon-wrap {
+  background: rgba(56, 189, 248, 0.18);
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #e0f2fe;
 }
 
 .workspace-drawer__link-icon {
-  width: 1.05rem;
-  height: 1.05rem;
+  width: 1rem;
+  height: 1rem;
+}
+
+.workspace-drawer__link-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 0;
+  flex: 1;
+  padding-top: 0.08rem;
+}
+
+.workspace-drawer__link-label {
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.workspace-drawer__link-hint {
+  font-size: 0.62rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: rgba(148, 163, 184, 0.88);
+}
+
+.workspace-drawer__link.is-active .workspace-drawer__link-hint {
+  color: rgba(186, 230, 253, 0.78);
+}
+
+.workspace-drawer__link-pill {
   flex-shrink: 0;
-  margin-top: 0.1rem;
-  opacity: 0.92;
+  margin-top: 0.15rem;
+  padding: 0.15rem 0.4rem;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  font-size: 0.55rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #e0f2fe;
+}
+
+.workspace-drawer__footer {
+  position: relative;
+  z-index: 1;
+  margin-top: auto;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.7rem 1rem 0.9rem;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgba(148, 163, 184, 0.72);
 }
 
 .contours-frame {
