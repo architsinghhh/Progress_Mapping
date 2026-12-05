@@ -61,11 +61,11 @@ export const SAGE_MASTER_DXF = projectAssetUrl(
   'Master plan_Villa Plotting.dxf',
 )!
 
-/** Sage site GLB (02 Nov 2026) — Dec 2026 model kept on disk but not wired. */
+/** Sage site GLB — lighter final export (under Pages 25 MiB). */
 export const SAGE_SITE_GLB = projectAssetUrl(
   'prj_sage_repose',
   'models',
-  '02-11-2026_The_sage_3d_model compressed.glb',
+  'The_Sage_Final.glb',
 )!
 
 export const SAGE_CLUBHOUSE_SKP = projectAssetUrl(
