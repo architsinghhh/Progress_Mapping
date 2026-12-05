@@ -48,22 +48,6 @@ export async function login(idOrEmail: string, password: string): Promise<AuthUs
   return data.user
 }
 
-export async function register(opts: {
-  email: string
-  username: string
-  password: string
-}): Promise<AuthUser> {
-  const res = await fetch('/api/auth/register', {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(opts),
-  })
-  const data = await parse(res)
-  if (!res.ok || !data.user) throw new Error(data.error ?? 'Registration failed.')
-  return data.user
-}
-
 export async function logout(): Promise<void> {
   await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' })
 }

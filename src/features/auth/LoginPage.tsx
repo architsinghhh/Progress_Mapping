@@ -1,26 +1,20 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { motion } from 'framer-motion'
 import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
+import { AJNHAWK_COMPANY_NAME, AJNHAWK_TAGLINE } from '@/shared/lib/branding'
 import { useAuth } from '@/features/auth/AuthContext'
 
 export function LoginPage() {
-  const { user, loading, login, register } = useAuth()
+  const { user, loading, login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const from = (location.state as { from?: string } | null)?.from || '/'
 
-  const [mode, setMode] = useState<'login' | 'register'>('login')
   const [idOrEmail, setIdOrEmail] = useState('')
-  const [email, setEmail] = useState('')
-  const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-
-  const title = useMemo(
-    () => (mode === 'login' ? 'Sign in' : 'Create account'),
-    [mode],
-  )
 
   if (!loading && user) {
     return <Navigate to={from} replace />
@@ -31,11 +25,7 @@ export function LoginPage() {
     setError(null)
     setBusy(true)
     try {
-      if (mode === 'login') {
-        await login(idOrEmail.trim(), password)
-      } else {
-        await register(email.trim(), username.trim(), password)
-      }
+      await login(idOrEmail.trim(), password)
       navigate(from, { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed.')
@@ -45,112 +35,82 @@ export function LoginPage() {
   }
 
   return (
-    <div className="app-bg relative min-h-screen">
-      <div className="app-bg__grid" aria-hidden />
-      <div className="app-bg__orb app-bg__orb--a" aria-hidden />
-      <div className="app-bg__orb app-bg__orb--b" aria-hidden />
+    <div className="login-shell">
+      <div className="login-shell__atmosphere" aria-hidden>
+        <div className="login-shell__wash" />
+        <div className="login-shell__topo" />
+        <div className="login-shell__beam" />
+        <svg className="login-shell__spark" viewBox="0 0 120 48" fill="none">
+          <path
+            d="M4 36 L22 14 L40 28 L58 8 L76 30 L94 12 L116 34"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="94" cy="12" r="3.2" fill="currentColor" />
+        </svg>
+      </div>
 
-      <div className="relative z-[1] mx-auto flex min-h-screen max-w-md flex-col justify-center px-4 py-10">
-        <div className="auth-card">
-          <div className="mb-6 flex items-center gap-3">
-            <AjnhawkLogo size="md" />
-            <div>
-              <p className="badge">Progress Intelligence</p>
-              <h1 className="mt-1 text-xl font-bold tracking-tight text-slate-900">{title}</h1>
-            </div>
+      <div className="login-shell__layout">
+        <motion.section
+          className="login-brand"
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <AjnhawkLogo size="lg" className="login-brand__logo" />
+          <p className="login-brand__eyebrow">{AJNHAWK_COMPANY_NAME}</p>
+          <h1 className="login-brand__title">
+            Construction
+            <span>progress,</span>
+            clearly mapped.
+          </h1>
+          <p className="login-brand__sub">{AJNHAWK_TAGLINE}</p>
+        </motion.section>
+
+        <motion.section
+          className="login-panel"
+          initial={{ opacity: 0, x: 28 }}
+          animate={{ opacity: 1, x: 0 }}
+          transition={{ duration: 0.55, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <div className="login-panel__head">
+            <h2>Welcome back</h2>
+            <p>Sign in with your email or ID. Access is invite-only via your admin.</p>
           </div>
 
-          <form className="flex flex-col gap-3" onSubmit={(e) => void onSubmit(e)}>
-            {mode === 'login' ? (
-              <label className="auth-field">
-                <span>Email or ID</span>
-                <input
-                  autoComplete="username"
-                  value={idOrEmail}
-                  onChange={(e) => setIdOrEmail(e.target.value)}
-                  placeholder="you@company.com or your-id"
-                  required
-                />
-              </label>
-            ) : (
-              <>
-                <label className="auth-field">
-                  <span>Email</span>
-                  <input
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@company.com"
-                    required
-                  />
-                </label>
-                <label className="auth-field">
-                  <span>Username / ID</span>
-                  <input
-                    autoComplete="username"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="partner01"
-                    required
-                    minLength={2}
-                  />
-                </label>
-              </>
-            )}
+          <form className="login-form" onSubmit={(e) => void onSubmit(e)}>
+            <label className="auth-field">
+              <span>Email or ID</span>
+              <input
+                autoComplete="username"
+                value={idOrEmail}
+                onChange={(e) => setIdOrEmail(e.target.value)}
+                placeholder="you@company.com or partner-id"
+                required
+              />
+            </label>
 
             <label className="auth-field">
               <span>Password</span>
               <input
                 type="password"
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
                 required
-                minLength={mode === 'register' ? 8 : 1}
               />
             </label>
 
-            {error ? <p className="text-sm font-semibold text-rose-600">{error}</p> : null}
+            {error ? <p className="login-form__error">{error}</p> : null}
 
             <button type="submit" className="auth-submit" disabled={busy || loading}>
-              {busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}
+              {busy ? 'Please wait…' : 'Enter workspace'}
             </button>
           </form>
-
-          <p className="mt-4 text-center text-sm text-slate-500">
-            {mode === 'login' ? (
-              <>
-                First time?{' '}
-                <button
-                  type="button"
-                  className="font-semibold text-sky-700 hover:underline"
-                  onClick={() => {
-                    setMode('register')
-                    setError(null)
-                  }}
-                >
-                  Create the first admin account
-                </button>
-              </>
-            ) : (
-              <>
-                Already have an account?{' '}
-                <button
-                  type="button"
-                  className="font-semibold text-sky-700 hover:underline"
-                  onClick={() => {
-                    setMode('login')
-                    setError(null)
-                  }}
-                >
-                  Sign in
-                </button>
-              </>
-            )}
-          </p>
-        </div>
+        </motion.section>
       </div>
     </div>
   )

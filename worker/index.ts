@@ -1,12 +1,10 @@
-import { hashPassword, signJwt, verifyJwt, verifyPassword } from './authCrypto'
+import { signJwt, verifyJwt, verifyPassword } from './authCrypto'
 import { getDb, usersCollection, type AuthUserDoc } from './db'
 
 export type Env = {
   ASSETS: Fetcher
   MONGODB_URI: string
   JWT_SECRET: string
-  /** When "true", anyone can register. Otherwise only the first user may register. */
-  ALLOW_PUBLIC_REGISTER?: string
 }
 
 const COOKIE = 'pm_session'
@@ -91,64 +89,11 @@ async function handleAuth(request: Request, env: Env, url: URL): Promise<Respons
     })
   }
 
-  if (path === '/api/auth/register' && request.method === 'POST') {
-    const body = await readJson(request)
-    const email = String(body.email ?? '')
-      .trim()
-      .toLowerCase()
-    const username = String(body.username ?? body.id ?? '')
-      .trim()
-      .toLowerCase()
-    const password = String(body.password ?? '')
-
-    if (!email || !email.includes('@')) return json({ error: 'Valid email is required.' }, 400)
-    if (!username || username.length < 2) {
-      return json({ error: 'Username / ID must be at least 2 characters.' }, 400)
-    }
-    if (password.length < 8) return json({ error: 'Password must be at least 8 characters.' }, 400)
-
-    const db = await getDb(env.MONGODB_URI)
-    const users = usersCollection(db)
-    const count = await users.countDocuments()
-    const allowPublic = env.ALLOW_PUBLIC_REGISTER === 'true'
-    if (count > 0 && !allowPublic) {
-      return json(
-        {
-          error:
-            'Public registration is closed. Ask an admin to create an account, or set ALLOW_PUBLIC_REGISTER=true.',
-        },
-        403,
-      )
-    }
-
-    const existing = await users.findOne({
-      $or: [{ email }, { username }],
-    })
-    if (existing) return json({ error: 'Email or username already registered.' }, 409)
-
-    const { salt, hash } = await hashPassword(password)
-    const doc: AuthUserDoc = {
-      email,
-      username,
-      passwordHash: hash,
-      passwordSalt: salt,
-      role: count === 0 ? 'admin' : 'viewer',
-      createdAt: new Date().toISOString(),
-    }
-    await users.insertOne(doc)
-
-    const token = await signJwt(
-      { sub: doc.email, username: doc.username, role: doc.role },
-      env.JWT_SECRET,
-      COOKIE_MAX_AGE,
+  if (path === '/api/auth/register') {
+    return json(
+      { error: 'Registration is disabled. Add users in MongoDB Atlas only.' },
+      403,
     )
-    return new Response(JSON.stringify({ user: publicUser(doc) }), {
-      status: 201,
-      headers: {
-        'Content-Type': 'application/json',
-        'Set-Cookie': sessionCookie(token, request),
-      },
-    })
   }
 
   return json({ error: 'Not found' }, 404)

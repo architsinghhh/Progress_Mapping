@@ -12,5 +12,5 @@ not_found_handling = "single-page-application"
 # Secrets (set in dashboard or via wrangler secret put):
 #   MONGODB_URI
 #   JWT_SECRET
-# Optional var:
-#   ALLOW_PUBLIC_REGISTER = "true"  # allow more than the first account
+# Users are created only in MongoDB (progress_mapping.users).
+# Hash passwords with: node scripts/hash-password.mjs "password"
