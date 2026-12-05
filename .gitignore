@@ -28,7 +28,12 @@ dist-ssr
 .env.*.local
 .drive-cache/
 
-# Oversized binaries (GitHub 100MB limit) + editor backups
+# Oversized binaries (GitHub / Cloudflare Pages ~25 MiB) + editor backups
 **/*_190mb.glb
+**/02-11-2026_By_The_Waters_3d_Model_Compressed.glb
+**/final_model.glb
+**/STAGE-6 FINAL.glb
+**/The_Sage_15pct.glb
+**/The_Sage_25pct.glb
 *.bak
 
