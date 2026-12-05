@@ -2,7 +2,7 @@ import { Mountain } from 'lucide-react'
 import { Panel } from '@/shared/ui/Panel'
 import { useAppStore } from '@/store/appStore'
 import { formatMonthYear, cn } from '@/shared/lib/utils'
-import { demUrlForMission } from '@/features/comparison/demSource'
+import { demUrlForMission, hasSurveyDems } from '@/features/comparison/demSource'
 import { modelStageForMission } from '@/entities/constructionStages'
 
 /** Site Preparation — single DEM elevation still for the active survey mission. */
@@ -12,12 +12,19 @@ export function SitePrepDemPanel() {
   const activeMissionIndex = useAppStore((s) => s.activeMissionIndex)
   const zone = useAppStore((s) => s.zones.find((z) => z.id === s.selectedZoneId))
   const hasCapture = Boolean(project?.hasSiteCapture)
+  const surveyDems = hasSurveyDems(project?.id)
 
   const mission = missions[activeMissionIndex]
   const currentStage = modelStageForMission(activeMissionIndex)
-  const demSrc = hasCapture
-    ? demUrlForMission({ missionIndex: activeMissionIndex, modelStageId: currentStage })
-    : null
+  const demSrc =
+    surveyDems || hasCapture
+      ? demUrlForMission({
+          projectId: project?.id,
+          missionDate: mission?.date,
+          missionIndex: activeMissionIndex,
+          modelStageId: currentStage,
+        })
+      : null
 
   return (
     <Panel
@@ -53,7 +60,7 @@ export function SitePrepDemPanel() {
             decoding="async"
           />
         ) : (
-          <DemEmpty hasCapture={hasCapture} />
+          <DemEmpty hasCapture={hasCapture || surveyDems} />
         )}
       </div>
     </Panel>
@@ -64,7 +71,7 @@ function DemEmpty({ hasCapture }: { hasCapture: boolean }) {
   return (
     <div className={cn('siteprep-dem__empty')}>
       <Mountain className="size-5 opacity-50" />
-      <p>{hasCapture ? 'DEM still pending for this stage' : 'Demo site — DEM capture not linked'}</p>
+      <p>{hasCapture ? 'DEM still pending for this date' : 'Demo site — DEM capture not linked'}</p>
     </div>
   )
 }

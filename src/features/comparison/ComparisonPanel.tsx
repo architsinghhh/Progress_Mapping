@@ -12,8 +12,7 @@ import {
   SocietyOrthoScene,
 } from '@/features/comparison/SurveyVisuals'
 import { OrthoCompareSideBySide, OrthoCompareSlider } from '@/features/comparison/OrthoComparePair'
-import { DemCompareSideBySide, DemCompareSlider } from '@/features/comparison/DemComparePair'
-import { demUrlForMission } from '@/features/comparison/demSource'
+import { demUrlForMission, hasSurveyDems, surveyDemsForProject } from '@/features/comparison/demSource'
 import {
   hasSurveyOrthos,
   orthoUrlForMissionDate,
@@ -124,6 +123,7 @@ export function ComparisonPanel() {
   const hasCapture = Boolean(project?.hasSiteCapture)
   const siteKind: SiteKind = project?.type ?? 'township'
   const surveyOrthos = hasSurveyOrthos(project?.id)
+  const surveyDems = hasSurveyDems(project?.id)
   const useMockOrtho = !hasCapture && !surveyOrthos
   const thenOrthoSrc = surveyOrthos
     ? orthoUrlForMissionDate(project?.id, thenMission?.date)
@@ -132,8 +132,16 @@ export function ComparisonPanel() {
     ? orthoUrlForMissionDate(project?.id, nowMission?.date)
     : null
 
-  /** Ortho compare: only dates with a real orthomosaic (Excel Aug baseline has no flight). */
-  const orthoMissionIndexes = useMemo(() => {
+  /** Ortho/DEM compare: only dates with a real survey still (Excel Aug baseline has no flight). */
+  const surveyCompareIndexes = useMemo(() => {
+    const preferDem = comparisonMode === 'dem' && surveyDems
+    if (preferDem && project?.id) {
+      const demDates = new Set(surveyDemsForProject(project.id).map((d) => d.date))
+      return missions
+        .map((m, i) => ({ i, day: m.date.slice(0, 10) }))
+        .filter(({ day }) => demDates.has(day))
+        .map(({ i }) => i)
+    }
     if (!surveyOrthos || !project?.id) {
       return missions.map((_, i) => i)
     }
@@ -142,16 +150,18 @@ export function ComparisonPanel() {
       .map((m, i) => ({ i, day: m.date.slice(0, 10) }))
       .filter(({ day }) => orthoDates.has(day))
       .map(({ i }) => i)
-  }, [surveyOrthos, project?.id, missions])
+  }, [comparisonMode, surveyDems, surveyOrthos, project?.id, missions])
 
   useEffect(() => {
-    if (!surveyOrthos || orthoMissionIndexes.length === 0) return
-    const thenOk = orthoMissionIndexes.includes(compareThenIndex)
-    const nowOk = orthoMissionIndexes.includes(compareNowIndex)
-    if (thenOk && nowOk && compareThenIndex < compareNowIndex) return
-    const first = orthoMissionIndexes[0]!
-    const last = orthoMissionIndexes[orthoMissionIndexes.length - 1]!
-    if (orthoMissionIndexes.length === 1) {
+    if (surveyCompareIndexes.length === 0) return
+    const thenOk = surveyCompareIndexes.includes(compareThenIndex)
+    const nowOk = surveyCompareIndexes.includes(compareNowIndex)
+    if (thenOk && nowOk && (compareThenIndex < compareNowIndex || surveyCompareIndexes.length === 1)) {
+      return
+    }
+    const first = surveyCompareIndexes[0]!
+    const last = surveyCompareIndexes[surveyCompareIndexes.length - 1]!
+    if (surveyCompareIndexes.length === 1) {
       setCompareThenIndex(first)
       setCompareNowIndex(first)
       return
@@ -159,18 +169,21 @@ export function ComparisonPanel() {
     setCompareThenIndex(first)
     setCompareNowIndex(last)
   }, [
-    surveyOrthos,
-    orthoMissionIndexes,
+    surveyCompareIndexes,
     compareThenIndex,
     compareNowIndex,
     setCompareThenIndex,
     setCompareNowIndex,
   ])
   const thenDemSrc = demUrlForMission({
+    projectId: project?.id,
+    missionDate: thenMission?.date,
     missionIndex: compareThenIndex,
     modelStageId: thenMission?.modelStageId,
   })
   const nowDemSrc = demUrlForMission({
+    projectId: project?.id,
+    missionDate: nowMission?.date,
     missionIndex: compareNowIndex,
     modelStageId: nowMission?.modelStageId,
   })
@@ -185,7 +198,7 @@ export function ComparisonPanel() {
   }, [comparisonMode, setComparisonMode])
 
   const surveyMode: SurveyMode = comparisonMode === 'dem' ? 'dem' : 'ortho'
-  const useDemStills = hasCapture && surveyMode === 'dem'
+  const useDemStills = (hasCapture || surveyDems) && surveyMode === 'dem'
 
   const labels = useMemo(() => {
     const thenL = thenMission?.label ?? 'Then'
@@ -285,8 +298,9 @@ export function ComparisonPanel() {
                 value={compareThenIndex}
                 onChange={(e) => setCompareThenIndex(Number(e.target.value))}
               >
-                {(surveyMode === 'ortho' && surveyOrthos
-                  ? orthoMissionIndexes
+                {((surveyMode === 'ortho' && surveyOrthos) ||
+                (surveyMode === 'dem' && surveyDems)
+                  ? surveyCompareIndexes
                   : missions.map((_, i) => i)
                 ).map((i) => {
                   const m = missions[i]!
@@ -294,7 +308,7 @@ export function ComparisonPanel() {
                     <option
                       key={m.id}
                       value={i}
-                      disabled={i >= compareNowIndex && orthoMissionIndexes.length !== 1}
+                      disabled={i >= compareNowIndex && surveyCompareIndexes.length !== 1}
                     >
                       {m.label}
                     </option>
@@ -310,8 +324,9 @@ export function ComparisonPanel() {
                 value={compareNowIndex}
                 onChange={(e) => setCompareNowIndex(Number(e.target.value))}
               >
-                {(surveyMode === 'ortho' && surveyOrthos
-                  ? orthoMissionIndexes
+                {((surveyMode === 'ortho' && surveyOrthos) ||
+                (surveyMode === 'dem' && surveyDems)
+                  ? surveyCompareIndexes
                   : missions.map((_, i) => i)
                 ).map((i) => {
                   const m = missions[i]!
@@ -319,7 +334,7 @@ export function ComparisonPanel() {
                     <option
                       key={m.id}
                       value={i}
-                      disabled={i <= compareThenIndex && orthoMissionIndexes.length !== 1}
+                      disabled={i <= compareThenIndex && surveyCompareIndexes.length !== 1}
                     >
                       {m.label}
                     </option>
@@ -367,17 +382,27 @@ export function ComparisonPanel() {
           thenLabel={labels.before}
           nowLabel={labels.after}
         />
+      ) : useDemStills && viewLayout === 'slider' ? (
+        <OrthoStillSlider
+          thenSrc={thenDemSrc}
+          nowSrc={nowDemSrc}
+          sliderPosition={sliderPosition}
+          onSliderPosition={setSliderPosition}
+          thenLabel={labels.before}
+          nowLabel={labels.after}
+          rangeLabel={`${thenMission?.label ?? 'Then'} → ${nowMission?.label ?? 'Now'} · DEM`}
+        />
+      ) : useDemStills && viewLayout === 'side' ? (
+        <OrthoStillSideBySide
+          thenSrc={thenDemSrc}
+          nowSrc={nowDemSrc}
+          thenLabel={labels.before}
+          nowLabel={labels.after}
+        />
       ) : surveyMode === 'ortho' && viewLayout === 'side' && hasCapture ? (
         <OrthoCompareSideBySide
           thenStageId={modelStageForMission(compareThenIndex, thenMission?.modelStageId)}
           nowStageId={modelStageForMission(compareNowIndex, nowMission?.modelStageId)}
-          thenLabel={labels.before}
-          nowLabel={labels.after}
-        />
-      ) : useDemStills && viewLayout === 'side' ? (
-        <DemCompareSideBySide
-          thenSrc={thenDemSrc}
-          nowSrc={nowDemSrc}
           thenLabel={labels.before}
           nowLabel={labels.after}
         />
@@ -426,12 +451,6 @@ export function ComparisonPanel() {
             <OrthoCompareSlider
               thenStageId={modelStageForMission(compareThenIndex, thenMission?.modelStageId)}
               nowStageId={modelStageForMission(compareNowIndex, nowMission?.modelStageId)}
-              sliderPosition={sliderPosition}
-            />
-          ) : useDemStills ? (
-            <DemCompareSlider
-              thenSrc={thenDemSrc}
-              nowSrc={nowDemSrc}
               sliderPosition={sliderPosition}
             />
           ) : (

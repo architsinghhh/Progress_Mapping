@@ -293,9 +293,9 @@ export function OrthoStill({
         />
       ) : (
         <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-          <p className="text-sm font-semibold text-slate-700">Ortho pending for this date</p>
+          <p className="text-sm font-semibold text-slate-700">Survey still pending for this date</p>
           <p className="max-w-xs text-[11px] text-slate-500">
-            {label ?? 'This checkpoint'} — drop a dated orthomosaic in the project orthos folder.
+            {label ?? 'This checkpoint'} — drop a dated ortho/DEM still in the project folder.
           </p>
         </div>
       )}

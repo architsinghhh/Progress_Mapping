@@ -31,7 +31,7 @@ export function DemStill({ src, label, className, fill = 'absolute' }: DemStillP
         <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
           <p className="text-sm font-semibold text-slate-200">DEM still pending</p>
           <p className="max-w-xs text-[11px] text-slate-400">
-            {label ?? 'This stage'} — drop Stage5 / Stage6 PNGs in public/media/DEMs when ready.
+            {label ?? 'This date'} — drop dated DEM stills in the project dem/ folder when ready.
           </p>
         </div>
       )}

@@ -18,7 +18,7 @@ Projects/
 
 | Project | analysis | models | drawings |
 |---------|----------|--------|----------|
-| The Sage by Repose | `01-12-2026_The_Sage_by_Repose_Villa_Progress_Updated.xlsx` | site GLB + clubhouse SKP | master plan DXF |
+| The Sage by Repose | `01-12-2026_The_Sage_by_Repose_Villa_Progress_Updated.xlsx` | site GLB + clubhouse SKP | master plan DXF (+ Nov/Dec DEM stills) |
 | By the Waters | `By_The_Waters_02-11-2026.xlsx` | — | — |
 
 App URLs encode spaces (`%20`). Do not hardcode scattered paths under `/Sage` or `/by the waters` for new work — use this tree.
