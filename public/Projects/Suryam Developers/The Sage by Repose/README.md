@@ -7,7 +7,8 @@ Assets for `prj_sage_repose` (Suryam Developers · Ahmedabad).
 | `analysis/` | `01-12-2026_The_Sage_by_Repose_Villa_Progress_Updated.xlsx` | Home zones + Floor-wise (Villa Analysis · phases / remarks / status) |
 | `analysis/` | `The_Sage_by_Repose_Villa_Progress.xlsx` | Prior Analysis workbook (archive) |
 | `analysis/` | `The sage by repose.xlsx` | Legacy Sheet2 workbook (archive) |
-| `models/` | `01-12-2026_Model_TSBR_Model_Final.glb` | Site 3D · 01 Dec 2026 (wired) |
+| `models/` | `01-12-2026_Model_TSBR_Model_Final_1.glb` | Site 3D · 01 Dec 2026 (wired) |
+| `models/` | `01-12-2026_Model_TSBR_Model_Final.glb` | Prior Dec Final export (archive) |
 | `models/` | `The_Sage_Final.glb` | Site 3D · 02 Nov 2026 (default open) |
 | `models/` | `01-12-2026_Model_TSBR_compressed.glb` | Prior Dec compressed export (archive) |
 | `models/` | `01-12-2026_The_sage_3d_model_190mb.glb` | On disk only — not shown in app |

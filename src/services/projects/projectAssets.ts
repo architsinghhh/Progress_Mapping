@@ -61,11 +61,11 @@ export const SAGE_MASTER_DXF = projectAssetUrl(
   'Master plan_Villa Plotting.dxf',
 )!
 
-/** Sage site GLB — 01 Dec 2026 latest Final export (~25 MB). December switch. */
+/** Sage site GLB — 01 Dec 2026 latest Final_1 export (~23 MB). December switch. */
 export const SAGE_SITE_GLB = projectAssetUrl(
   'prj_sage_repose',
   'models',
-  '01-12-2026_Model_TSBR_Model_Final.glb',
+  '01-12-2026_Model_TSBR_Model_Final_1.glb',
 )!
 
 /** Earlier Sage site GLB (kept for Periodic Monitoring stage list). */
