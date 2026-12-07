@@ -24,6 +24,17 @@ export default {
       }
     }
 
+    if (url.pathname.startsWith('/Projects/')) {
+      try {
+        const gate = await gateProjectAsset(request, env, url)
+        if (gate) return gate
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Asset gate error'
+        console.error('[assets]', message)
+        return json({ error: message }, 500)
+      }
+    }
+
     return env.ASSETS.fetch(request)
   },
 }
@@ -115,7 +126,47 @@ function publicUser(doc: AuthUserDoc) {
     email: doc.email,
     username: doc.username,
     role: doc.role,
+    builderIds: Array.isArray(doc.builderIds) ? doc.builderIds : undefined,
   }
+}
+
+const BUILDER_FOLDERS: Record<string, string> = {
+  'Suryam Developers': 'bld_suryam',
+  'Horizon Developers': 'bld_horizon',
+}
+
+function canAccessBuilder(doc: AuthUserDoc, builderId: string): boolean {
+  if (doc.role === 'admin') return true
+  const ids = doc.builderIds
+  if (!ids || ids.length === 0) return true
+  if (ids.includes('*')) return true
+  return ids.includes(builderId)
+}
+
+/** Require login + builder scope for project files under /Projects/{builder}/… */
+async function gateProjectAsset(
+  request: Request,
+  env: Env,
+  url: URL,
+): Promise<Response | null> {
+  if (!env.MONGODB_URI?.trim() || !env.JWT_SECRET?.trim()) return null
+
+  const user = await userFromCookie(request, env)
+  if (!user) {
+    return json({ error: 'Sign in to open project files.' }, 401)
+  }
+
+  const parts = url.pathname.split('/').filter(Boolean)
+  const folder = decodeURIComponent(parts[1] ?? '')
+  const builderId = BUILDER_FOLDERS[folder]
+  if (!builderId) {
+    if (user.role === 'admin') return null
+    return json({ error: 'Not allowed for this project pack.' }, 403)
+  }
+  if (!canAccessBuilder(user, builderId)) {
+    return json({ error: 'Not allowed for this builder.' }, 403)
+  }
+  return null
 }
 
 async function readJson(request: Request): Promise<Record<string, unknown>> {

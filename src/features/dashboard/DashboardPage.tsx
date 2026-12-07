@@ -20,6 +20,8 @@ import { EvidenceDrawer } from '@/features/evidence/EvidenceDrawer'
 import { ExecutiveSummaryModal } from '@/features/dashboard/ExecutiveSummaryModal'
 import { AppBrandFooter } from '@/shared/ui/AppBrandFooter'
 import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
+import { useAuth } from '@/features/auth/AuthContext'
+import { canAccessBuilder } from '@/features/auth/projectAccess'
 
 function BootScreen({ label }: { label?: string }) {
   return (
@@ -114,6 +116,7 @@ export function DashboardPage() {
   const exitToPortfolio = useAppStore((s) => s.exitToPortfolio)
   const workspaceTab = useAppStore((s) => s.workspaceTab)
   const project = useAppStore((s) => s.project)
+  const { user, bypass } = useAuth()
 
   useEffect(() => {
     if (!projectId) {
@@ -126,10 +129,19 @@ export function DashboardPage() {
     })
   }, [projectId, openProject, exitToPortfolio, navigate])
 
+  useEffect(() => {
+    if (!project || project.id !== projectId) return
+    if (canAccessBuilder(user, project.builderId, bypass)) return
+    exitToPortfolio()
+    navigate('/', { replace: true })
+  }, [project, projectId, user, bypass, exitToPortfolio, navigate])
+
   return (
     <AnimatePresence mode="wait">
       {!ready || !project || project.id !== projectId ? (
         <BootScreen key="boot" label={projectId ? 'Opening project workspace…' : undefined} />
+      ) : !canAccessBuilder(user, project.builderId, bypass) ? (
+        <BootScreen key="denied" label="This login cannot open that site…" />
       ) : (
         <motion.div
           key={projectId}

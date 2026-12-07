@@ -6,6 +6,12 @@ export type AuthUserDoc = {
   passwordHash: string
   passwordSalt: string
   role: 'admin' | 'viewer'
+  /**
+   * Builders this login may open.
+   * Omit / empty / ['*'] = all (legacy + admin-style).
+   * Example: ['bld_suryam'] or ['bld_horizon']
+   */
+  builderIds?: string[]
   createdAt: string
 }
 

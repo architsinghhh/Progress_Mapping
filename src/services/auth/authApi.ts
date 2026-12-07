@@ -2,6 +2,8 @@ export type AuthUser = {
   email: string
   username: string
   role: 'admin' | 'viewer'
+  /** Builder scope from Mongo. Omit = all (legacy). */
+  builderIds?: string[]
 }
 
 type AuthResponse = {

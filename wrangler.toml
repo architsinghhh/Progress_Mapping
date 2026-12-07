@@ -13,4 +13,7 @@ not_found_handling = "single-page-application"
 #   MONGODB_URI
 #   JWT_SECRET
 # Users are created only in MongoDB (progress_mapping.users).
-# Hash passwords with: node scripts/hash-password.mjs "password"
+# Hash passwords with: node scripts/hash-password.mjs "password" bld_suryam
+# Scope a login with builderIds: ["bld_suryam"] or ["bld_horizon"].
+# role "admin" (or builderIds ["*"]) can open every builder.
+# /Projects/Suryam Developers/… files require a matching session.

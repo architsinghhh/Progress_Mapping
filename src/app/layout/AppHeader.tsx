@@ -9,6 +9,7 @@ import { StatusBadge } from '@/shared/ui/StatusBadge'
 import { WorkspaceNav } from '@/features/dashboard/WorkspaceNav'
 import { TimelapseBar } from '@/features/timelapse/TimelapseBar'
 import { useAuth } from '@/features/auth/AuthContext'
+import { filterAllowedProjects } from '@/features/auth/projectAccess'
 
 export function AppHeader() {
   const navigate = useNavigate()
@@ -27,10 +28,10 @@ export function AppHeader() {
   const mission = missions[activeMissionIndex]
   const otherProjects = useMemo(
     () =>
-      projects.filter(
+      filterAllowedProjects(projects, user, bypass).filter(
         (p) => p.id !== project?.id && (!project?.builderId || p.builderId === project.builderId),
       ),
-    [projects, project?.id, project?.builderId],
+    [projects, project?.id, project?.builderId, user, bypass],
   )
 
   // When the full header scrolls out, pin a slim timeline bar (no height flicker).
@@ -76,7 +77,7 @@ export function AppHeader() {
                 title="All project sites"
                 onClick={() => {
                   exitToPortfolio()
-                  navigate('/')
+                  navigate(project?.builderId ? `/builders/${project.builderId}` : '/')
                 }}
               />
 
@@ -163,7 +164,7 @@ export function AppHeader() {
                 className="layer-chip inline-flex items-center gap-1.5"
                 onClick={() => {
                   exitToPortfolio()
-                  navigate('/')
+                  navigate(project?.builderId ? `/builders/${project.builderId}` : '/')
                 }}
               >
                 <LayoutGrid className="size-3.5" />

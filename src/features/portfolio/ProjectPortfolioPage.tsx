@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   ArrowLeft,
@@ -13,6 +13,11 @@ import {
 } from 'lucide-react'
 import { useAppStore } from '@/store/appStore'
 import { useAuth } from '@/features/auth/AuthContext'
+import {
+  canAccessBuilder,
+  filterAllowedBuilders,
+  filterAllowedProjects,
+} from '@/features/auth/projectAccess'
 import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
 import { AppBrandFooter } from '@/shared/ui/AppBrandFooter'
 import { formatDate, cn, statusLabel, statusColor } from '@/shared/lib/utils'
@@ -172,15 +177,24 @@ export function ProjectPortfolioPage() {
     void loadPortfolio()
   }, [loadPortfolio])
 
+  const visibleBuilders = useMemo(
+    () => filterAllowedBuilders(builders, user, bypass),
+    [builders, user, bypass],
+  )
+  const visibleProjects = useMemo(
+    () => filterAllowedProjects(projects, user, bypass),
+    [projects, user, bypass],
+  )
+
   const activeBuilder = useMemo(
-    () => (builderId ? builders.find((b) => b.id === builderId) : null),
-    [builders, builderId],
+    () => (builderId ? visibleBuilders.find((b) => b.id === builderId) : null),
+    [visibleBuilders, builderId],
   )
 
   const builderProjects = useMemo(() => {
     if (!builderId) return []
-    return projects.filter((p) => p.builderId === builderId)
-  }, [projects, builderId])
+    return visibleProjects.filter((p) => p.builderId === builderId)
+  }, [visibleProjects, builderId])
 
   const filtered = useMemo(() => {
     if (filter === 'all') return builderProjects
@@ -192,6 +206,13 @@ export function ProjectPortfolioPage() {
     : 0
 
   const showBuilders = !builderId
+
+  if (portfolioReady && builderId && !canAccessBuilder(user, builderId, bypass)) {
+    return <Navigate to="/" replace />
+  }
+  if (portfolioReady && !builderId && visibleBuilders.length === 1) {
+    return <Navigate to={`/builders/${visibleBuilders[0].id}`} replace />
+  }
 
   return (
     <div className="app-bg min-h-screen">
@@ -239,7 +260,7 @@ export function ProjectPortfolioPage() {
               <div className="portfolio-stat">
                 <Building2 className="size-4 opacity-70" />
                 <div>
-                  <strong>{builders.length}</strong>
+                  <strong>{visibleBuilders.length}</strong>
                   <span>Builders</span>
                 </div>
               </div>
@@ -272,7 +293,7 @@ export function ProjectPortfolioPage() {
         <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pb-10">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1.5">
-              {!showBuilders ? (
+              {!showBuilders && visibleBuilders.length > 1 ? (
                 <button
                   type="button"
                   className="mb-1 inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 hover:text-slate-800"
@@ -330,14 +351,18 @@ export function ProjectPortfolioPage() {
             <div className="flex min-h-[280px] items-center justify-center text-sm text-slate-500">
               Loading portfolio…
             </div>
+          ) : showBuilders && visibleBuilders.length === 0 ? (
+            <p className="py-16 text-center text-sm text-slate-500">
+              This login is not assigned to any builder. Ask an admin to set builderIds on the MongoDB user.
+            </p>
           ) : showBuilders ? (
             <AnimatePresence mode="popLayout">
               <div className="project-grid">
-                {builders.map((b, i) => (
+                {visibleBuilders.map((b, i) => (
                   <BuilderCard
                     key={b.id}
                     builder={b}
-                    projectCount={projects.filter((p) => p.builderId === b.id).length}
+                    projectCount={visibleProjects.filter((p) => p.builderId === b.id).length}
                     index={i}
                     onOpen={() => navigate(`/builders/${b.id}`)}
                   />
