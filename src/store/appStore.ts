@@ -32,6 +32,10 @@ import type {
 } from '@/services/excel/parseSiteWorkbook'
 import { insightUsesSurveyCompare, resolveInsightWorkspaceTab } from '@/shared/lib/insightRouting'
 import { loadWorkRemarks, saveWorkRemarks } from '@/shared/lib/workRemarks'
+import {
+  prefetchActiveProjectHome,
+  scheduleSiblingProjectPrefetch,
+} from '@/services/projects/projectMediaPrefetch'
 
 export type WorkspaceTab = 'overview' | 'siteprep' | 'progress' | 'survey'
 export type ComparisonMode = 'ortho' | 'dem' | 'floor'
@@ -222,32 +226,39 @@ export const useAppStore = create<AppState>((set, get) => ({
       projectApi.listBuilders(),
       projectApi.listProjects(),
     ])
-    // Prefetch Excel summaries so portfolio cards aren't stuck at 0% / 0 zones
-    const enriched = await Promise.all(
-      projects.map(async (p) => {
-        const url = p.excelSource ?? excelSourceForProject(p.id)
-        if (!url) return p
-        try {
-          const parsed = await loadSiteExcelFromUrl(url)
-          return applyExcelZonesToProject(p, parsed.zones, parsed.asOf)
-        } catch {
-          return p
-        }
-      }),
-    )
+    // Show portfolio immediately — do not wait on every project's Excel (was blocking first paint).
     set({
       builders,
       builder: builders[0] ?? null,
-      projects: enriched,
+      projects,
       portfolioReady: true,
       loading: false,
       activeProjectId: null,
       ...emptyWorkspace,
     })
+    // Background: enrich card % / zone counts one project at a time (low contention).
+    void (async () => {
+      let next = projects
+      for (const p of projects) {
+        if (get().activeProjectId) break // user already opened a site — stop portfolio enrich
+        const url = p.excelSource ?? excelSourceForProject(p.id)
+        if (!url) continue
+        try {
+          const parsed = await loadSiteExcelFromUrl(url)
+          const enriched = applyExcelZonesToProject(p, parsed.zones, parsed.asOf)
+          next = next.map((row) => (row.id === p.id ? enriched : row))
+          if (!get().activeProjectId) set({ projects: next })
+        } catch {
+          /* keep seed card */
+        }
+      }
+    })()
   },
 
   openProject: async (projectId) => {
     set({ loading: true, ready: false, activeProjectId: projectId, excelLoadError: null })
+    // Start Home ortho + excel download immediately (parallel with API seed).
+    prefetchActiveProjectHome(projectId)
     const needPortfolio = get().projects.length === 0 || get().builders.length === 0
     const portfolioPromise = needPortfolio
       ? Promise.all([projectApi.listBuilders(), projectApi.listProjects()])
@@ -369,6 +380,8 @@ export const useAppStore = create<AppState>((set, get) => ({
       ready: true,
       loading: false,
     })
+    // After this site is interactive: warm DEM/default GLB, then sibling Suryam Home media.
+    scheduleSiblingProjectPrefetch(projectId, get().projects)
   },
 
   exitToPortfolio: () => {

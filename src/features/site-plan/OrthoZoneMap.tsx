@@ -140,8 +140,8 @@ export function OrthoZoneMap({
         setError(`Failed to load survey ortho (${short})`)
         setLoading(false)
       }
-      // Avoid stale cached 404s after asset deploys
-      img.src = imageSrc.includes('?') ? imageSrc : `${imageSrc}?v=1`
+      // Use the canonical URL (no cache-buster) so prefetch + CDN Cache-Control can hit.
+      img.src = imageSrc
       return () => {
         alive = false
       }
