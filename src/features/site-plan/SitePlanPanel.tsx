@@ -722,7 +722,7 @@ export function SitePlanPanel() {
           open={villaTraceOpen}
           onClose={() => setVillaTraceOpen(false)}
           imageSrc={(latestOrthoUrl(project?.id) ?? surveyOrthoSrc)!}
-          orthoRef="01-12-2026_TBSR_clipped ortho_withoutbackground.png"
+          orthoRef="01-12-2026_TBSR_clipped_ortho_withoutbackground.png"
           modelUrl={siteGlb?.url ?? null}
           modelRef={siteGlb?.id}
         />
