@@ -3,14 +3,16 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { Activity, AlertTriangle, CalendarClock, X } from 'lucide-react'
 import { useAppStore } from '@/store/appStore'
 import { missionFactor, scaleZoneForMission } from '@/shared/lib/missionScale'
-import { cn } from '@/shared/lib/utils'
+import { cn, formatProgressPct } from '@/shared/lib/utils'
 import {
   isExcelStatusSnapshotMission,
+  villaPctForExcelSnapshot,
   zonesForExcelSnapshot,
 } from '@/services/excel/excelSnapshots'
 import { SiteProgressBreakdown } from '@/features/dashboard/SiteProgressBreakdown'
+import { isVillaDelayed } from '@/services/excel/villaStatus'
 
-type OpenPanel = 'progress' | 'variance' | null
+type OpenPanel = 'progress' | 'behind' | 'variance' | null
 
 export function KpiStrip() {
   const project = useAppStore((s) => s.project)
@@ -38,14 +40,23 @@ export function KpiStrip() {
     return zones.map((z) => scaleZoneForMission(z, factor))
   }, [zones, factor, zonesFromExcel, excelVillas, excelSnapDate])
   const avg = scaled.length
-    ? Math.round(scaled.reduce((s, z) => s + z.overallProgress, 0) / scaled.length)
+    ? Math.round((scaled.reduce((s, z) => s + z.overallProgress, 0) / scaled.length) * 10) / 10
     : 0
   const behindZones = scaled.filter((z) => z.scheduleStatus === 'behind')
   const behind = behindZones.length
-  const delayedVillas = useMemo(
-    () => excelVillas.filter((v) => /delay/i.test(v.status)).length,
-    [excelVillas],
+  const snapshotVillas = useMemo(() => {
+    return excelVillas
+      .filter((v) => v.wing && !/overall\s*site/i.test(v.section))
+      .map((v) => ({
+        ...v,
+        actualPct: excelSnapDate ? villaPctForExcelSnapshot(v, excelSnapDate) : v.actualPct,
+      }))
+  }, [excelVillas, excelSnapDate])
+  const delayedVillaRows = useMemo(
+    () => snapshotVillas.filter((v) => isVillaDelayed(v)).sort((a, b) => a.actualPct - b.actualPct),
+    [snapshotVillas],
   )
+  const delayedVillas = delayedVillaRows.length
   const peakSlip = forecasts.reduce((m, f) => Math.max(m, f.slipDays), 0)
   const criticalSlip = forecasts
     .filter((f) => f.criticalPath)
@@ -71,7 +82,7 @@ export function KpiStrip() {
           </span>
           <span className="kpi-tile__body">
             <span className="kpi-tile__label">Site progress</span>
-            <span className="kpi-tile__value">{displayAvg}%</span>
+            <span className="kpi-tile__value">{formatProgressPct(displayAvg)}</span>
             <span className="kpi-tile__meta">
               {whatIfActive
                 ? 'What-if +4 pts'
@@ -83,40 +94,60 @@ export function KpiStrip() {
           <span className="kpi-tile__action">View breakdown</span>
         </button>
 
-        <div className="kpi-tile kpi-tile--static has-tip">
-          <span className="kpi-tile__icon kpi-tile__icon--amber">
-            <AlertTriangle className="size-4" />
-          </span>
-          <span className="kpi-tile__body">
-            <span className="kpi-tile__label">Behind schedule</span>
-            <span className="kpi-tile__value">{displayBehind}</span>
-            <span className={cn('kpi-tile__meta', displayBehind ? 'is-warn' : 'is-good')}>
-              {displayBehind ? 'Hover to see zones' : 'All zones on plan'}
+        {zonesFromExcel ? (
+          <button
+            type="button"
+            className={cn('kpi-tile', openPanel === 'behind' && 'is-active')}
+            onClick={() => setOpenPanel((p) => (p === 'behind' ? null : 'behind'))}
+          >
+            <span className="kpi-tile__icon kpi-tile__icon--amber">
+              <AlertTriangle className="size-4" />
             </span>
-          </span>
+            <span className="kpi-tile__body">
+              <span className="kpi-tile__label">Behind schedule</span>
+              <span className="kpi-tile__value">{delayedVillas}</span>
+              <span className={cn('kpi-tile__meta', delayedVillas ? 'is-warn' : 'is-good')}>
+                {delayedVillas ? 'Villas behind plan' : 'No villas behind'}
+              </span>
+            </span>
+            <span className="kpi-tile__action">Open villas</span>
+          </button>
+        ) : (
+          <div className="kpi-tile kpi-tile--static has-tip">
+            <span className="kpi-tile__icon kpi-tile__icon--amber">
+              <AlertTriangle className="size-4" />
+            </span>
+            <span className="kpi-tile__body">
+              <span className="kpi-tile__label">Behind schedule</span>
+              <span className="kpi-tile__value">{displayBehind}</span>
+              <span className={cn('kpi-tile__meta', displayBehind ? 'is-warn' : 'is-good')}>
+                {displayBehind ? 'Hover to see zones' : 'All zones on plan'}
+              </span>
+            </span>
 
-          <div className="kpi-float" role="tooltip">
-            <p className="kpi-float__title">Lagging areas</p>
-            {behindZones.length === 0 ? (
-              <p className="kpi-float__empty">Nothing behind at this survey snapshot.</p>
-            ) : (
-              <ul>
-                {behindZones.map((z) => (
-                  <li key={z.id}>
-                    <button type="button" onClick={() => void selectZone(z.id)}>
-                      <strong>
-                        {z.code} · {z.name}
-                      </strong>
-                      <span>
-                        {z.overallProgress}% · {z.remark || z.type}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <div className="kpi-float" role="tooltip">
+              <p className="kpi-float__title">Lagging areas</p>
+              {behindZones.length === 0 ? (
+                <p className="kpi-float__empty">Nothing behind at this survey snapshot.</p>
+              ) : (
+                <ul>
+                  {behindZones.map((z) => (
+                    <li key={z.id}>
+                      <button type="button" onClick={() => void selectZone(z.id)}>
+                        <strong>
+                          {z.code} · {z.name}
+                        </strong>
+                        <span>
+                          {formatProgressPct(z.overallProgress)} · {z.remark || z.type}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         <button
           type="button"
@@ -186,6 +217,64 @@ export function KpiStrip() {
           </motion.div>
         ) : null}
 
+        {openPanel === 'behind' ? (
+          <motion.div
+            key="behind"
+            className="kpi-stage"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 6 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <header className="kpi-stage__head">
+              <div>
+                <p className="kpi-stage__eyebrow">Home · Schedule</p>
+                <h3>Villas behind schedule</h3>
+              </div>
+              <button
+                type="button"
+                className="kpi-stage__close"
+                aria-label="Close"
+                onClick={() => setOpenPanel(null)}
+              >
+                <X className="size-4" />
+              </button>
+            </header>
+            <div className="variance-board">
+              <div className="variance-board__list">
+                {delayedVillaRows.length === 0 ? (
+                  <p className="px-1 text-sm text-slate-500">No villas are behind on this date.</p>
+                ) : (
+                  delayedVillaRows.map((v) => (
+                    <button
+                      key={`${v.section}-${v.wing}`}
+                      type="button"
+                      className="variance-card"
+                      onClick={() => {
+                        const z = scaled.find(
+                          (zone) => zone.name.toLowerCase() === v.section.toLowerCase(),
+                        )
+                        if (z) void selectZone(z.id)
+                      }}
+                    >
+                      <div className="variance-card__top">
+                        <div>
+                          <p className="variance-card__zone">
+                            {v.wing} · {v.section}
+                          </p>
+                          <p className="variance-card__phase">{v.milestone || v.status}</p>
+                        </div>
+                        <span className="variance-badge bad">{formatProgressPct(v.actualPct)}</span>
+                      </div>
+                      {v.remark ? <p className="variance-card__note">{v.remark}</p> : null}
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          </motion.div>
+        ) : null}
+
         {openPanel === 'variance' ? (
           <motion.div
             key="variance"
@@ -213,9 +302,7 @@ export function KpiStrip() {
             <div className="variance-board">
               <div className="variance-board__list">
                 {zonesFromExcel
-                  ? excelVillas
-                      .filter((v) => /delay/i.test(v.status))
-                      .sort((a, b) => a.actualPct - b.actualPct)
+                  ? delayedVillaRows
                       .slice(0, 12)
                       .map((v) => (
                         <button
@@ -239,7 +326,7 @@ export function KpiStrip() {
                                 {v.milestone || v.status}
                               </p>
                             </div>
-                            <span className="variance-badge bad">{v.actualPct}%</span>
+                            <span className="variance-badge bad">{formatProgressPct(v.actualPct)}</span>
                           </div>
                           {v.remark ? (
                             <p className="variance-card__note">{v.remark}</p>

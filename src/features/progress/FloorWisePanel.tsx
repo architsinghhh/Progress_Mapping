@@ -17,15 +17,11 @@ import {
 } from '@/shared/lib/floorProgress'
 import { floorRemarkKey, stageRemarkKey, zoneRemarkKey } from '@/shared/lib/workRemarks'
 import { WorkRemarkField } from '@/shared/ui/WorkRemarkField'
-import {
-  packageForZone,
-  villasForZone,
-  type ParsedVillaRow,
-} from '@/services/excel/parseSiteWorkbook'
-import type { ScheduleStatus } from '@/entities/types'
+import { packageForZone, villasForZone } from '@/services/excel/parseSiteWorkbook'
+import { isVillaDelayed, villaScheduleStatus } from '@/services/excel/villaStatus'
 
 type FloorFilter = 'working' | 'done' | 'all'
-type VillaFilter = 'delayed' | 'active' | 'all'
+type VillaFilter = 'delayed' | 'active' | 'completed' | 'all'
 
 function floorDisplayName(floor: number) {
   if (floor === 1) return 'Ground Floor'
@@ -40,16 +36,6 @@ function floorWorkState(actual: number): { label: string; tone: 'done' | 'active
   if (actual >= 95) return { label: 'Done', tone: 'done' }
   if (actual > 0) return { label: 'In progress', tone: 'active' }
   return { label: 'Not started', tone: 'idle' }
-}
-
-function villaScheduleStatus(v: ParsedVillaRow): ScheduleStatus {
-  const s = v.status.toLowerCase()
-  if (s.includes('not started') || (v.actualPct === 0 && !s.includes('delay'))) return 'not_started'
-  if (s.includes('complete') || v.actualPct >= 95) return 'completed'
-  if (s.includes('delay')) return 'behind'
-  if (s.includes('progress')) return v.actualPct < 40 ? 'behind' : 'on_track'
-  if (v.actualPct < 35) return 'behind'
-  return 'on_track'
 }
 
 const MONTHS_SHORT = [
@@ -201,8 +187,16 @@ export function FloorWisePanel() {
     return list
   }, [zoneVillas])
 
+  const committedAsOf = zoneVillas.find((v) => v.committedAsOf)?.committedAsOf
+  const showCommitted = Boolean(
+    excelSnapDate && committedAsOf && excelSnapDate.slice(0, 10) === committedAsOf,
+  )
+
   const visibleVillas = useMemo(() => {
-    if (villaFilter === 'delayed') return sortedVillas.filter((v) => /delay/i.test(v.status))
+    if (villaFilter === 'delayed') return sortedVillas.filter((v) => isVillaDelayed(v))
+    if (villaFilter === 'completed') {
+      return sortedVillas.filter((v) => villaScheduleStatus(v) === 'completed')
+    }
     if (villaFilter === 'active') {
       return sortedVillas.filter(
         (v) => v.actualPct > 0 && v.actualPct < 95 && !/not\s*started/i.test(v.status),
@@ -218,12 +212,13 @@ export function FloorWisePanel() {
     null
 
   const villaStats = useMemo(() => {
-    const delayed = zoneVillas.filter((v) => /delay/i.test(v.status)).length
+    const delayed = zoneVillas.filter((v) => isVillaDelayed(v)).length
+    const completed = zoneVillas.filter((v) => villaScheduleStatus(v) === 'completed').length
     const notStarted = zoneVillas.filter((v) => /not\s*started/i.test(v.status)).length
     const avgPct = zoneVillas.length
-      ? Math.round(zoneVillas.reduce((s, v) => s + v.actualPct, 0) / zoneVillas.length)
+      ? Math.round((zoneVillas.reduce((s, v) => s + v.actualPct, 0) / zoneVillas.length) * 10) / 10
       : 0
-    return { delayed, notStarted, avgPct, total: zoneVillas.length }
+    return { delayed, completed, notStarted, avgPct, total: zoneVillas.length }
   }, [zoneVillas])
 
   useEffect(() => {
@@ -342,6 +337,7 @@ export function FloorWisePanel() {
                   [
                     ['all', `All (${villaStats.total})`],
                     ['delayed', `Delayed (${villaStats.delayed})`],
+                    ['completed', `Completed (${villaStats.completed})`],
                     ['active', 'In progress'],
                   ] as const
                 ).map(([id, label]) => (
@@ -364,7 +360,7 @@ export function FloorWisePanel() {
                 <thead>
                   <tr>
                     <th scope="col">Villa</th>
-                    <th scope="col">Work % (C / A)</th>
+                    <th scope="col">{showCommitted ? 'Work % (C / A)' : 'Actual %'}</th>
                     <th scope="col">Status</th>
                     <th scope="col">Start (C → A)</th>
                     <th scope="col">Possession (C → A)</th>
@@ -396,7 +392,9 @@ export function FloorWisePanel() {
                               {work.label}
                             </span>
                             <strong className="floor-table__pct">
-                              {fmtPct(v.committedPct)} / {v.actualPct}%
+                              {showCommitted
+                                ? `${fmtPct(v.committedPct)} / ${fmtPct(v.actualPct)}`
+                                : fmtPct(v.actualPct)}
                             </strong>
                           </div>
                           <div className="floor-table__bar" aria-hidden>
@@ -469,8 +467,9 @@ export function FloorWisePanel() {
                   </span>
                 </p>
                 <p>
-                  Overall work %: {fmtPct(selectedVilla.committedPct)} committed →{' '}
-                  {selectedVilla.actualPct}% actual
+                  {showCommitted
+                    ? `Overall work %: ${fmtPct(selectedVilla.committedPct)} committed → ${fmtPct(selectedVilla.actualPct)} actual`
+                    : `Actual completion: ${fmtPct(selectedVilla.actualPct)}`}
                 </p>
                 <p>
                   Start: {fmtDate(selectedVilla.startCommitted)} committed →{' '}

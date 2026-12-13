@@ -1,12 +1,13 @@
 import type { Insight, Zone } from '@/entities/types'
 import { villasForZone, type ParsedVillaRow } from '@/services/excel/parseSiteWorkbook'
+import { isVillaCompleted, isVillaDelayed } from '@/services/excel/villaStatus'
 
 /** Build actionable insights from live Analysis / Sheet2 villa rows (not hardcoded mock copy). */
 export function buildInsightsFromExcel(zones: Zone[], villas: ParsedVillaRow[]): Insight[] {
   const insights: Insight[] = []
   const behindZones = zones.filter((z) => z.scheduleStatus === 'behind')
   const delayedVillas = villas
-    .filter((v) => /delay/i.test(v.status))
+    .filter((v) => isVillaDelayed(v))
     .slice()
     .sort((a, b) => a.actualPct - b.actualPct)
 
@@ -14,7 +15,7 @@ export function buildInsightsFromExcel(zones: Zone[], villas: ParsedVillaRow[]):
     const names = behindZones.map((z) => z.name).join(' · ')
     const totalDelayed = behindZones.reduce((n, z) => {
       const rows = villasForZone(z.name, villas)
-      return n + rows.filter((v) => /delay/i.test(v.status)).length
+      return n + rows.filter((v) => isVillaDelayed(v)).length
     }, 0)
     insights.push({
       id: 'xl_behind_zones',
@@ -61,9 +62,7 @@ export function buildInsightsFromExcel(zones: Zone[], villas: ParsedVillaRow[]):
     })
   }
 
-  const completed = villas.filter(
-    (v) => /complete/i.test(v.status) || v.actualPct >= 95,
-  ).length
+  const completed = villas.filter((v) => isVillaCompleted(v)).length
   if (completed > 0) {
     insights.push({
       id: 'xl_completed',

@@ -3,11 +3,12 @@ import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Panel } from '@/shared/ui/Panel'
 import { useAppStore } from '@/store/appStore'
-import { cn } from '@/shared/lib/utils'
+import { cn, formatProgressPct } from '@/shared/lib/utils'
 import { missionFactor, scaleZoneForMission } from '@/shared/lib/missionScale'
 import {
   isExcelStatusSnapshotMission,
   villaPctForExcelSnapshot,
+  zonesForExcelSnapshot,
 } from '@/services/excel/excelSnapshots'
 import { Maximize2, PenLine, X } from 'lucide-react'
 import { OrthoZoneMap, type OrthoZoneLayer } from '@/features/site-plan/OrthoZoneMap'
@@ -237,7 +238,11 @@ export function SitePlanPanel() {
   }, [orthoFullscreen, setOrthoFullscreen])
 
   const factor = missionFactor(activeMissionIndex, missions.length)
-  const scaledZones = zones.map((z) => {
+  const scaledZones = zonesFromExcel
+    ? excelSnapDate
+      ? zonesForExcelSnapshot(zones, excelVillas, excelSnapDate)
+      : zones
+    : zones.map((z) => {
     const s = scaleZoneForMission(z, factor)
     if (whatIfActive && z.id === 'zone_a') {
       return {
@@ -578,7 +583,10 @@ export function SitePlanPanel() {
               <span className="font-bold text-slate-800">{selectedVilla.actualPct}%</span>
               <span className="text-slate-500">Status</span>
               <span className="font-semibold text-slate-800">{selectedVilla.status || '—'}</span>
-              {selectedVilla.committedPct != null ? (
+              {excelSnapDate &&
+              selectedVilla.committedAsOf &&
+              excelSnapDate.slice(0, 10) === selectedVilla.committedAsOf &&
+              selectedVilla.committedPct != null ? (
                 <>
                   <span className="text-slate-500">Committed</span>
                   <span className="font-semibold text-slate-800">{selectedVilla.committedPct}%</span>
@@ -622,7 +630,7 @@ export function SitePlanPanel() {
             </p>
             <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
               <span className="text-slate-500">Progress</span>
-              <span className="font-bold text-slate-800">{selectedParentZone.overallProgress}%</span>
+              <span className="font-bold text-slate-800">{formatProgressPct(selectedParentZone.overallProgress)}</span>
               <span className="text-slate-500">Status</span>
               <span className="font-semibold text-slate-800">
                 <StatusBadge status={selectedParentZone.scheduleStatus} compact />
@@ -666,7 +674,7 @@ export function SitePlanPanel() {
                     <span className="flex items-baseline justify-between gap-2">
                       <span className="truncate text-[12px] font-bold text-slate-800">{zone.name}</span>
                       <span className="shrink-0 text-[10px] font-semibold text-slate-400">
-                        {zone.overallProgress}%
+                        {formatProgressPct(zone.overallProgress)}
                       </span>
                     </span>
                     <span className="mt-1 block">

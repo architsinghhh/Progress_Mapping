@@ -1,4 +1,9 @@
-import { SAGE_SITE_GLB, SAGE_SITE_GLB_PRIOR } from '@/services/projects/projectAssets'
+import {
+  BY_THE_WATERS_SITE_GLB,
+  BY_THE_WATERS_SITE_GLB_PRIOR,
+  SAGE_SITE_GLB,
+  SAGE_SITE_GLB_PRIOR,
+} from '@/services/projects/projectAssets'
 
 export type ModelStageEntry = {
   id: string
@@ -83,6 +88,21 @@ export function localGlbAssetsForProject(projectId: string | undefined): LocalGl
       },
     ]
   }
-  // prj_by_the_waters: GLB URL exists in projectAssets but the file is not on disk yet.
+  if (projectId === 'prj_by_the_waters') {
+    return [
+      {
+        id: 'btw_site_2026_11_02',
+        label: 'Site 3D · 02 Nov 2026',
+        url: BY_THE_WATERS_SITE_GLB_PRIOR,
+        notes: 'Projects / Suryam / By the Waters / models',
+      },
+      {
+        id: 'btw_site_2026_12_01',
+        label: 'Site 3D · 01 Dec 2026',
+        url: BY_THE_WATERS_SITE_GLB,
+        notes: 'Projects / Suryam / By the Waters / models',
+      },
+    ]
+  }
   return []
 }

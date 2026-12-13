@@ -80,6 +80,27 @@ export function LoginPage() {
             <p>Sign in with your email or ID. Access is invite-only via your admin.</p>
           </div>
 
+          <aside className="login-demo-note" aria-label="Demo login credentials">
+            <p className="login-demo-note__eyebrow">Demo access</p>
+            <p className="login-demo-note__body">
+              Use these credentials to open the Suryam demo (The Sage + By the Waters):
+            </p>
+            <dl className="login-demo-note__creds">
+              <div>
+                <dt>Username</dt>
+                <dd>
+                  <code>ajnhawk</code>
+                </dd>
+              </div>
+              <div>
+                <dt>Password</dt>
+                <dd>
+                  <code>ajnhawk</code>
+                </dd>
+              </div>
+            </dl>
+          </aside>
+
           <form className="login-form" onSubmit={(e) => void onSubmit(e)}>
             <label className="auth-field">
               <span>Email or ID</span>
@@ -87,7 +108,7 @@ export function LoginPage() {
                 autoComplete="username"
                 value={idOrEmail}
                 onChange={(e) => setIdOrEmail(e.target.value)}
-                placeholder="you@company.com or partner-id"
+                placeholder="ajnhawk"
                 required
               />
             </label>

@@ -30,11 +30,11 @@ export const byTheWatersProject: Project = {
   overallProgress: 0,
   scheduleStatus: 'on_track',
   zoneCount: 0,
-  lastSurveyDate: '2026-11-02',
+  lastSurveyDate: '2026-12-01',
   headline: 'Zones from Excel · Projects / Suryam / By the Waters',
   remark: 'Sheet1 Villa No. + Remark drives block zones and status',
   coverTone: 'sky',
-  hasSiteCapture: false,
+  hasSiteCapture: true,
   excelSource: BY_THE_WATERS_ANALYSIS_XLSX,
 }
 
@@ -73,9 +73,18 @@ const byTheWatersMissions: SurveyMission[] = [
     date: '2026-11-02',
     label: '02 Nov 2026',
     dayOffset: 0,
-    notes: 'Villa remark sheet snapshot — status checkpoint, not a drone survey.',
-    layers: [],
+    notes: 'Survey ortho · DEM · 3D model.',
+    layers: ['ortho', 'dem'],
     constructionStage: 3,
+  },
+  {
+    id: 'btw_m1',
+    date: '2026-12-01',
+    label: '01 Dec 2026',
+    dayOffset: 1,
+    notes: 'Survey ortho · DEM · 3D model.',
+    layers: ['ortho', 'dem'],
+    constructionStage: 4,
   },
 ]
 

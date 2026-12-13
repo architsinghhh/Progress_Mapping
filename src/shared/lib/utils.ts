@@ -10,14 +10,14 @@ export function cn(...inputs: ClassValue[]) {
  * Behind / delay → red
  * On time (in progress) → blue
  * Ahead of schedule → green
- * Completed → slate (done, not an in-progress state)
+ * Completed → green
  * Not started → muted slate
  */
 export const SCHEDULE_COLORS: Record<ScheduleStatus, string> = {
   behind: '#dc2626',
   on_track: '#2563eb',
-  ahead: '#16a34a',
-  completed: '#475569',
+  ahead: '#0d9488',
+  completed: '#16a34a',
   not_started: '#94a3b8',
 }
 
@@ -49,10 +49,17 @@ export function statusTone(status: ScheduleStatus): string {
     case 'ahead':
       return 'text-green-800 bg-green-500/10 border-green-500/30'
     case 'completed':
-      return 'text-slate-700 bg-slate-500/10 border-slate-500/30'
+      return 'text-green-800 bg-green-500/10 border-green-500/30'
     case 'not_started':
       return 'text-slate-500 bg-slate-100 border-slate-300'
   }
+}
+
+/** One decimal when needed — 44.8 stays 44.8, 45 stays 45. */
+export function formatProgressPct(n: number): string {
+  if (!Number.isFinite(n)) return '—'
+  const r = Math.round(n * 10) / 10
+  return Number.isInteger(r) ? `${r}%` : `${r.toFixed(1)}%`
 }
 
 export function formatDate(iso: string): string {

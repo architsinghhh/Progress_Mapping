@@ -1,4 +1,5 @@
 import type { ScheduleStatus, Zone } from '@/entities/types'
+import { isVillaCompleted, isVillaDelayed } from '@/services/excel/villaStatus'
 
 const ZONE_COLORS = [
   '#0d9488',
@@ -23,8 +24,10 @@ export type ParsedVillaRow = {
   wing: string
   section: string
   actualPct: number
-  /** Earliest / baseline progress % when present (e.g. 30 Aug column) */
+  /** Committed completion % from its own column (e.g. 30 Aug). Not the actual-progress column. */
   committedPct: number | null
+  /** ISO date of the committed completion % column, when that column is dated. */
+  committedAsOf?: string
   status: string
   /** Milestone stage from workbook */
   milestone?: string
@@ -134,12 +137,22 @@ function toPct(v: unknown): number | null {
   if (v == null || v === '' || v === ' ') return null
   if (typeof v === 'number') {
     if (!Number.isFinite(v)) return null
-    return v <= 1 ? Math.round(v * 100) : Math.round(v)
+    return roundPct(v <= 1 ? v * 100 : v)
   }
   const s = String(v).replace('%', '').trim()
   const n = Number(s)
   if (!Number.isFinite(n)) return null
-  return n <= 1 ? Math.round(n * 100) : Math.round(n)
+  return roundPct(n <= 1 ? n * 100 : n)
+}
+
+/** Keep one decimal so zone averages like 44.8 are not collapsed to 45. */
+function roundPct(n: number): number {
+  return Math.round(n * 10) / 10
+}
+
+function avgPct(values: number[]): number {
+  if (!values.length) return 0
+  return roundPct(values.reduce((s, n) => s + n, 0) / values.length)
 }
 
 function slugId(name: string): string {
@@ -386,10 +399,9 @@ export function parseByTheWatersVillaSheet(
   const zones: Zone[] = homeZoneNames.map((name, i) => {
     const sectionRows = bySection.get(normKey(name)) ?? []
     const active = sectionRows.filter((v) => v.actualPct > 0)
-    const pct = sectionRows.length
-      ? Math.round(sectionRows.reduce((s, v) => s + v.actualPct, 0) / sectionRows.length)
-      : 0
-    const completed = sectionRows.filter((v) => v.actualPct >= 95).length
+    // Same one-decimal zone avg as Sage Villa Analysis
+    const pct = avgPct(sectionRows.map((v) => v.actualPct))
+    const completed = sectionRows.filter((v) => isVillaCompleted(v)).length
     const notStarted = sectionRows.filter((v) => v.actualPct <= 0).length
     const inProgress = sectionRows.length - completed - notStarted
     let status: ScheduleStatus = 'not_started'
@@ -455,6 +467,12 @@ export function parseVillaProgressAnalysis(
   const possCommittedCol = header.findIndex(
     (h) => h.includes('committed completion') && !h.includes(' on '),
   )
+  const committedProgressIdx = header.findIndex((h) => h.includes('committed completion on'))
+  const committedAsOf =
+    committedProgressIdx >= 0
+      ? looseHeaderDateToIso(headerRaw[committedProgressIdx] ?? '') ??
+        looseHeaderDateToIso(header[committedProgressIdx] ?? '')
+      : undefined
   const possActualCol = col('revised completion')
   const deliveryMonthsCol = col('actual time to delivery', 'time to delivery')
   const statusCol = col('schedule status')
@@ -486,7 +504,6 @@ export function parseVillaProgressAnalysis(
     undefined
   const progressAsOfs = progressCols.map((p) => p.label)
   const latestProgressCol = progressCols[progressCols.length - 1]
-  const earliestProgressCol = progressCols[0]
 
   const villas: ParsedVillaRow[] = []
   for (let r = 1; r < grid.length; r++) {
@@ -506,8 +523,8 @@ export function parseVillaProgressAnalysis(
       (latestProgressCol ? toPct(row[latestProgressCol.col]) : null) ??
       progressHistory[progressHistory.length - 1]?.pct ??
       0
-    const baselinePct =
-      earliestProgressCol != null ? toPct(row[earliestProgressCol.col]) : null
+    const committedPct =
+      committedProgressIdx >= 0 ? toPct(row[committedProgressIdx]) : null
 
     const scheduleStatus =
       (statusCol >= 0 ? cellStr(row[statusCol]) : '') ||
@@ -542,7 +559,8 @@ export function parseVillaProgressAnalysis(
       wing,
       section,
       actualPct,
-      committedPct: baselinePct,
+      committedPct,
+      committedAsOf,
       status: statusLabel,
       milestone: milestone || undefined,
       remark: remark || statusNotes[statusNotes.length - 1]?.text || undefined,
@@ -570,13 +588,9 @@ export function parseVillaProgressAnalysis(
   const homeZoneNames = [...new Set(villas.map((v) => v.section))]
   const zones: Zone[] = homeZoneNames.map((name, i) => {
     const sectionRows = bySection.get(normKey(name)) ?? []
-    const pct = sectionRows.length
-      ? Math.round(sectionRows.reduce((s, v) => s + v.actualPct, 0) / sectionRows.length)
-      : 0
-    const delayed = sectionRows.filter((v) => /delay/i.test(v.status)).length
-    const completed = sectionRows.filter(
-      (v) => /complete/i.test(v.status) || v.actualPct >= 95,
-    ).length
+    const pct = avgPct(sectionRows.map((v) => v.actualPct))
+    const delayed = sectionRows.filter((v) => isVillaDelayed(v)).length
+    const completed = sectionRows.filter((v) => isVillaCompleted(v)).length
     const notStarted = sectionRows.filter((v) => /not\s*started/i.test(v.status)).length
     const status: ScheduleStatus =
       delayed > 0 ? 'behind' : statusFromLabel('', pct)

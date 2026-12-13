@@ -20,7 +20,10 @@ const ORTHO_FILES: Record<string, string[]> = {
     // Prefer underscore name (no space) for reliable CDN/fetch in Mark zones
     '01-12-2026_TBSR_clipped_ortho_withoutbackground.png',
   ],
-  prj_by_the_waters: ['02-11-2026_By_The _waters_orthomosaic_Deceimeted.jpg'],
+  prj_by_the_waters: [
+    '02-11-2026_By_The _waters_orthomosaic_Deceimeted.jpg',
+    '01-12-2026_BTW_Orthomosaic_Clipped.jpg',
+  ],
 }
 
 /** Parse leading DD-MM-YYYY / DD_MM_YYYY from an ortho filename. */

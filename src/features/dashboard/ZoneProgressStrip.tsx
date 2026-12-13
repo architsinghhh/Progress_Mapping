@@ -1,14 +1,17 @@
+import { useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
-import type { Zone } from '@/entities/types'
+import type { ScheduleStatus, Zone } from '@/entities/types'
 import { useAppStore } from '@/store/appStore'
 import { ScheduleLegend } from '@/shared/ui/ScheduleLegend'
-import { cn, statusLabel } from '@/shared/lib/utils'
+import { cn, formatProgressPct, statusLabel } from '@/shared/lib/utils'
 import { missionFactor, scaleZoneForMission } from '@/shared/lib/missionScale'
 import {
   isExcelStatusSnapshotMission,
+  villaPctForExcelSnapshot,
   zonesForExcelSnapshot,
 } from '@/services/excel/excelSnapshots'
 import { zoneRemarkKey } from '@/shared/lib/workRemarks'
+import { villaScheduleStatus } from '@/services/excel/villaStatus'
 
 /** One clear sentence on what work looks like in this zone right now. */
 function zoneWorkSummary(zone: Zone, userRemark?: string): string {
@@ -110,16 +113,107 @@ export function ZoneProgressStrip() {
     setWorkspaceTab('progress')
   }
 
+  const [statusFilter, setStatusFilter] = useState<ScheduleStatus | null>(null)
+  const villaRows = useMemo(() => {
+    if (!zonesFromExcel || !excelVillas.length) return []
+    return excelVillas
+      .filter((v) => v.section && v.wing && !/overall\s*site/i.test(v.section))
+      .map((v) => {
+        const actualPct = excelSnapDate ? villaPctForExcelSnapshot(v, excelSnapDate) : v.actualPct
+        const row = { ...v, actualPct }
+        return { ...row, scheduleStatus: villaScheduleStatus(row) }
+      })
+  }, [zonesFromExcel, excelVillas, excelSnapDate])
+  const filteredVillas = statusFilter
+    ? villaRows.filter((v) => v.scheduleStatus === statusFilter)
+    : []
+
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <ScheduleLegend />
+        <ScheduleLegend
+          active={statusFilter}
+          onSelect={
+            villaRows.length
+              ? (id) => setStatusFilter((cur) => (cur === id ? null : id))
+              : undefined
+          }
+        />
+        {statusFilter ? (
+          <button
+            type="button"
+            className="text-[10px] font-semibold text-slate-500 hover:text-slate-800"
+            onClick={() => setStatusFilter(null)}
+          >
+            Show zones
+          </button>
+        ) : null}
       </div>
       {excelLoadError ? (
         <p className="text-[11px] font-medium text-rose-600">{excelLoadError}</p>
       ) : null}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        {scaled.map((zone, i) => {
+        {statusFilter
+          ? filteredVillas.map((v, i) => {
+              const zone = scaled.find(
+                (z) => z.name.toLowerCase() === v.section.toLowerCase(),
+              )
+              return (
+                <motion.button
+                  key={`${v.section}-${v.wing}`}
+                  type="button"
+                  onClick={() => zone && openZone(zone.id)}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: Math.min(0.02 * i, 0.3) }}
+                  data-status={v.scheduleStatus}
+                  title="Open this villa's zone"
+                  className="zone-card zone-card--compact"
+                  style={{ ['--card-accent' as string]: zone?.color ?? '#64748b' }}
+                >
+                  <div className="zone-card__rest">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-display text-sm font-bold text-[#0f172a]">
+                        {v.wing}
+                        <span className="text-[#94a3b8]"> · </span>
+                        {v.section}
+                      </span>
+                      <span className="font-display text-lg font-extrabold tabular-nums text-[#0f172a]">
+                        {formatProgressPct(v.actualPct)}
+                      </span>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <span
+                        className={cn(
+                          'rounded-md px-1.5 py-0.5 text-[9px] font-bold tracking-wide uppercase',
+                          v.scheduleStatus === 'completed' && 'bg-green-50 text-green-700',
+                          v.scheduleStatus === 'on_track' && 'bg-blue-50 text-blue-700',
+                          v.scheduleStatus === 'ahead' && 'bg-teal-50 text-teal-700',
+                          v.scheduleStatus === 'behind' && 'bg-red-50 text-red-700',
+                          v.scheduleStatus === 'not_started' && 'bg-slate-50 text-slate-500',
+                        )}
+                      >
+                        {statusLabel(v.scheduleStatus)}
+                      </span>
+                      <span className="text-[10px] font-medium text-[#94a3b8]">
+                        {v.milestone || 'Villa'}
+                      </span>
+                    </div>
+                    <p className="zone-card__hint">
+                      {v.remark?.trim() || 'Click to open villa progress'}
+                    </p>
+                  </div>
+                </motion.button>
+              )
+            })
+          : null}
+        {statusFilter && filteredVillas.length === 0 ? (
+          <p className="col-span-full py-6 text-center text-sm text-slate-500">
+            No villas in {statusLabel(statusFilter).toLowerCase()} for this date.
+          </p>
+        ) : null}
+        {!statusFilter
+          ? scaled.map((zone, i) => {
           const active = zone.id === selectedZoneId
           const pulse = pulseCriticalPath && zone.scheduleStatus === 'behind'
           const summary = zoneWorkSummary(zone, workRemarks[zoneRemarkKey(zone.id)])
@@ -144,14 +238,14 @@ export function ZoneProgressStrip() {
                     {zone.name}
                   </span>
                   <span className="font-display text-lg font-extrabold tabular-nums text-[#0f172a]">
-                    {zone.overallProgress}%
+                    {formatProgressPct(zone.overallProgress)}
                   </span>
                 </div>
                 <div className="mt-2 flex items-center justify-between gap-2">
                   <span
                     className={cn(
                       'rounded-md px-1.5 py-0.5 text-[9px] font-bold tracking-wide uppercase',
-                      zone.scheduleStatus === 'completed' && 'bg-slate-100 text-slate-700',
+                      zone.scheduleStatus === 'completed' && 'bg-green-50 text-green-700',
                       zone.scheduleStatus === 'on_track' && 'bg-blue-50 text-blue-700',
                       zone.scheduleStatus === 'ahead' && 'bg-emerald-50 text-emerald-700',
                       zone.scheduleStatus === 'behind' && 'bg-red-50 text-red-700',
@@ -175,7 +269,8 @@ export function ZoneProgressStrip() {
               </div>
             </motion.button>
           )
-        })}
+        })
+          : null}
       </div>
     </div>
   )

@@ -24,6 +24,10 @@ const DEM_FILES: Record<string, string[]> = {
     '02-11-2026_TBSR_Decimated_DEM.jpg',
     '01-12-2026_TSBR_Decimeted_DEM.jpg',
   ],
+  prj_by_the_waters: [
+    '02-11-2026_BTW_DEM.jpg',
+    '01-12-2026_BTW_DEM_Clipped_Decimated.jpg',
+  ],
 }
 
 /** Legacy Greenfield stage stills under public/media/DEMs. */
@@ -117,7 +121,8 @@ export function demUrlForMission(opts: {
   missionIndex: number
   modelStageId?: string | null
 }): string | null {
-  const fromProject = demUrlForMissionDate(opts.projectId, opts.missionDate ?? undefined)
-  if (fromProject) return fromProject
+  if (opts.projectId && hasSurveyDems(opts.projectId)) {
+    return demUrlForMissionDate(opts.projectId, opts.missionDate ?? undefined)
+  }
   return demUrlForStageId(opts.modelStageId) ?? demUrlForMissionIndex(opts.missionIndex)
 }

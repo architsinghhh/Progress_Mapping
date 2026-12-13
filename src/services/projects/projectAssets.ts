@@ -87,10 +87,18 @@ export const BY_THE_WATERS_ANALYSIS_XLSX = projectAssetUrl(
   'By_The_Waters_02-11-2026.xlsx',
 )!
 
+/** By the Waters site GLB — 01 Dec 2026 decimated (~18 MB). December switch. */
 export const BY_THE_WATERS_SITE_GLB = projectAssetUrl(
   'prj_by_the_waters',
   'models',
-  '02-11-2026_By_The_Waters_3d_Model_Compressed.glb',
+  '01-12-2026_BTW_Model_Decimated.glb',
+)!
+
+/** Earlier By the Waters site GLB (default open / Nov switch). */
+export const BY_THE_WATERS_SITE_GLB_PRIOR = projectAssetUrl(
+  'prj_by_the_waters',
+  'models',
+  '02-11-2026_By_The_Waters_model.glb',
 )!
 
 export const SAGE_GANTT_XLSX = projectAssetUrl(
