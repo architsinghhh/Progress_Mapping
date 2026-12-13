@@ -1,6 +1,10 @@
 import type { ConstructionStageId, SurveyMission, Zone } from '@/entities/types'
 import { villasForZone, type ParsedVillaRow } from '@/services/excel/parseSiteWorkbook'
-import { isVillaCompleted, isVillaDelayed } from '@/services/excel/villaStatus'
+import {
+  isVillaBehindSchedule,
+  isVillaCompleted,
+  isVillaDelayed,
+} from '@/services/excel/villaStatus'
 
 function snapStage(index: number): ConstructionStageId {
   const n = Math.min(6, Math.max(1, 3 + index)) as ConstructionStageId
@@ -87,12 +91,15 @@ export function zonesForExcelSnapshot(
     const pcts = snapped.map((v) => v.actualPct)
     const pct = Math.round((pcts.reduce((s, n) => s + n, 0) / pcts.length) * 10) / 10
     const delayed = snapped.filter((v) => isVillaDelayed(v)).length
+    const behind = snapped.filter((v) => isVillaBehindSchedule(v)).length
     const completed = snapped.filter((v) => isVillaCompleted(v)).length
     const notStarted = snapped.filter((v) => /not\s*started/i.test(v.status.split('·')[0] ?? '')).length
     return {
       ...z,
       overallProgress: pct,
-      remark: `Excel · avg ${pct}% · ${completed} complete · ${delayed} delayed · ${notStarted} not started`,
+      scheduleStatus:
+        behind > 0 && completed < snapped.length ? 'behind' : z.scheduleStatus,
+      remark: `Excel · avg ${pct}% · ${completed} complete · ${behind} behind · ${delayed} delayed · ${notStarted} not started`,
     }
   })
 }

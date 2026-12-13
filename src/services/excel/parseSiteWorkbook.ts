@@ -1,5 +1,9 @@
 import type { ScheduleStatus, Zone } from '@/entities/types'
-import { isVillaCompleted, isVillaDelayed } from '@/services/excel/villaStatus'
+import {
+  isVillaBehindSchedule,
+  isVillaCompleted,
+  isVillaDelayed,
+} from '@/services/excel/villaStatus'
 
 const ZONE_COLORS = [
   '#0d9488',
@@ -598,10 +602,14 @@ export function parseVillaProgressAnalysis(
     const sectionRows = bySection.get(normKey(name)) ?? []
     const pct = avgPct(sectionRows.map((v) => v.actualPct))
     const delayed = sectionRows.filter((v) => isVillaDelayed(v)).length
+    const behind = sectionRows.filter((v) => isVillaBehindSchedule(v)).length
     const completed = sectionRows.filter((v) => isVillaCompleted(v)).length
     const notStarted = sectionRows.filter((v) => /not\s*started/i.test(v.status)).length
+    // Behind programme if Delayed flags OR unstarted / lagging plots remain.
     const status: ScheduleStatus =
-      delayed > 0 ? 'behind' : statusFromLabel('', pct)
+      behind > 0 && completed < sectionRows.length
+        ? 'behind'
+        : statusFromLabel('', pct)
     const layout = layoutZone(i, homeZoneNames.length)
     return {
       id: slugId(name),
@@ -611,7 +619,7 @@ export function parseVillaProgressAnalysis(
       color: ZONE_COLORS[i % ZONE_COLORS.length],
       overallProgress: pct,
       scheduleStatus: status,
-      remark: `Excel · avg ${pct}% · ${completed} complete · ${delayed} delayed · ${notStarted} not started`,
+      remark: `Excel · avg ${pct}% · ${completed} complete · ${behind} behind · ${delayed} delayed · ${notStarted} not started`,
       floorsPlanned: 0,
       floorsComplete: 0,
       ...layout,

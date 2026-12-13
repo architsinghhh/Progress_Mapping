@@ -1,8 +1,14 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { Printer, X } from 'lucide-react'
+import { useMemo } from 'react'
 import { useAppStore } from '@/store/appStore'
-import { formatDate, statusLabel, cn } from '@/shared/lib/utils'
+import { formatDate, formatProgressPct, statusLabel, cn } from '@/shared/lib/utils'
 import { missionFactor, scaleZoneForMission } from '@/shared/lib/missionScale'
+import {
+  isVillaBehindSchedule,
+  isVillaCompleted,
+  isVillaDelayed,
+} from '@/services/excel/villaStatus'
 
 export function ExecutiveSummaryModal() {
   const open = useAppStore((s) => s.summaryOpen)
@@ -10,25 +16,53 @@ export function ExecutiveSummaryModal() {
   const project = useAppStore((s) => s.project)
   const zones = useAppStore((s) => s.zones)
   const insights = useAppStore((s) => s.insights)
-  const forecasts = useAppStore((s) => s.forecasts)
-  const volumes = useAppStore((s) => s.volumes)
   const missions = useAppStore((s) => s.missions)
   const activeMissionIndex = useAppStore((s) => s.activeMissionIndex)
   const whatIfActive = useAppStore((s) => s.whatIfActive)
+  const zonesFromExcel = useAppStore((s) => s.zonesFromExcel)
+  const excelVillas = useAppStore((s) => s.excelVillas)
 
   const factor = missionFactor(activeMissionIndex, missions.length)
   const mission = missions[activeMissionIndex]
-  const scaled = zones.map((z) => scaleZoneForMission(z, factor))
-  const behind = scaled.filter((z) => z.scheduleStatus === 'behind')
-  const critical = forecasts.filter((f) => f.criticalPath)
-  const plannedCut = volumes.reduce((s, v) => s + v.cutM3, 0)
-  const plannedFill = volumes.reduce((s, v) => s + v.fillM3, 0)
-  const totalCut = volumes.reduce((s, v) => s + Math.round(v.cutM3 * factor), 0)
-  const totalFill = volumes.reduce((s, v) => s + Math.round(v.fillM3 * factor), 0)
-  const earthworkPct =
-    plannedCut + plannedFill <= 0
-      ? 0
-      : Math.round(((totalCut + totalFill) / (plannedCut + plannedFill)) * 100)
+  const scaled = useMemo(() => {
+    if (zonesFromExcel) return zones
+    return zones.map((z) => scaleZoneForMission(z, factor))
+  }, [zones, zonesFromExcel, factor])
+
+  const villaStats = useMemo(() => {
+    const rows = excelVillas.filter((v) => v.wing && !/overall\s*site/i.test(v.section))
+    const behind = rows.filter((v) => isVillaBehindSchedule(v))
+    const delayed = rows.filter((v) => isVillaDelayed(v))
+    const completed = rows.filter((v) => isVillaCompleted(v))
+    const notStarted = rows.filter(
+      (v) => /not\s*started/i.test(v.status) || (v.actualPct <= 0 && !isVillaCompleted(v)),
+    )
+    const avg = rows.length
+      ? Math.round((rows.reduce((s, v) => s + v.actualPct, 0) / rows.length) * 10) / 10
+      : scaled.length
+        ? Math.round(
+            (scaled.reduce((s, z) => s + z.overallProgress, 0) / scaled.length) * 10,
+          ) / 10
+        : 0
+    return {
+      total: rows.length,
+      behind: behind.length,
+      delayed: delayed.length,
+      completed: completed.length,
+      notStarted: notStarted.length,
+      avg,
+      behindSample: behind.slice(0, 8),
+    }
+  }, [excelVillas, scaled])
+
+  const behindZones = scaled.filter((z) => z.scheduleStatus === 'behind')
+  const siteAvg = zonesFromExcel
+    ? villaStats.avg
+    : scaled.length
+      ? Math.round(
+          (scaled.reduce((s, z) => s + z.overallProgress, 0) / scaled.length) * 10,
+        ) / 10
+      : 0
 
   return (
     <AnimatePresence>
@@ -52,12 +86,10 @@ export function ExecutiveSummaryModal() {
             exit={{ opacity: 0, y: 12 }}
             className="exec-summary fixed inset-3 z-[80] mx-auto flex max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:inset-y-6"
           >
-            <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3 print:border-0">
+            <header className="exec-summary__header">
               <div>
-                <p className="text-[10px] font-bold tracking-[0.14em] text-slate-400 uppercase">
-                  Ajnhawk Progress Intelligence
-                </p>
-                <h2 id="exec-summary-title" className="font-display text-lg font-bold text-slate-900">
+                <p className="exec-summary__eyebrow">Ajnhawk · Progress Intelligence</p>
+                <h2 id="exec-summary-title" className="exec-summary__title">
                   Executive Summary
                 </h2>
               </div>
@@ -74,56 +106,168 @@ export function ExecutiveSummaryModal() {
                   type="button"
                   className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"
                   onClick={() => setSummaryOpen(false)}
+                  aria-label="Close"
                 >
                   <X className="size-4" />
                 </button>
               </div>
-            </div>
+            </header>
 
-            <div className="scrollbar-thin flex-1 space-y-5 overflow-auto p-5 text-sm">
-              <section>
-                <h3 className="font-display text-base font-bold text-slate-900">{project?.name}</h3>
-                <p className="mt-1 text-xs text-slate-500">
-                  {project?.location} · {project?.totalAreaAcres} acres · Target{' '}
-                  {project ? formatDate(project.targetDate) : '—'}
-                </p>
-                <p className="mt-2 text-xs text-slate-600">
-                  Snapshot as of <strong>{mission?.label}</strong> ({mission ? formatDate(mission.date) : '—'})
-                  {whatIfActive ? ' · What-if scenario active' : ''}
-                </p>
+            <div className="scrollbar-thin flex-1 space-y-6 overflow-auto p-5 sm:p-6">
+              <section className="exec-summary__cover">
+                <h3 className="exec-summary__project">{project?.name ?? 'Project'}</h3>
+                <dl className="exec-summary__meta">
+                  <div>
+                    <dt>Location</dt>
+                    <dd>{project?.location ?? '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>Site area</dt>
+                    <dd>{project?.totalAreaAcres != null ? `${project.totalAreaAcres} acres` : '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>Target completion</dt>
+                    <dd>{project ? formatDate(project.targetDate) : '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>Snapshot</dt>
+                    <dd>
+                      {mission?.label ?? '—'}
+                      {mission ? ` · ${formatDate(mission.date)}` : ''}
+                      {whatIfActive ? ' · What-if active' : ''}
+                    </dd>
+                  </div>
+                </dl>
               </section>
 
               <section>
-                <h4 className="mb-2 text-[10px] font-bold tracking-wide text-slate-400 uppercase">
-                  Zone progress
-                </h4>
-                <div className="overflow-hidden rounded-xl border border-slate-200">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 text-[10px] tracking-wide text-slate-400 uppercase">
+                <h4 className="exec-summary__section-title">Key figures</h4>
+                <div className="exec-summary__kpis">
+                  <div className="exec-summary__kpi">
+                    <span className="exec-summary__kpi-label">Overall progress</span>
+                    <strong className="exec-summary__kpi-value">{formatProgressPct(siteAvg)}</strong>
+                  </div>
+                  {zonesFromExcel ? (
+                    <>
+                      <div className="exec-summary__kpi">
+                        <span className="exec-summary__kpi-label">Behind schedule</span>
+                        <strong className="exec-summary__kpi-value exec-summary__kpi-value--warn">
+                          {villaStats.behind}
+                        </strong>
+                        <span className="exec-summary__kpi-note">
+                          of {villaStats.total} villas
+                        </span>
+                      </div>
+                      <div className="exec-summary__kpi">
+                        <span className="exec-summary__kpi-label">Delayed (flagged)</span>
+                        <strong className="exec-summary__kpi-value">
+                          {villaStats.delayed}
+                        </strong>
+                        <span className="exec-summary__kpi-note">Workbook Delayed status</span>
+                      </div>
+                      <div className="exec-summary__kpi">
+                        <span className="exec-summary__kpi-label">Completed</span>
+                        <strong className="exec-summary__kpi-value exec-summary__kpi-value--ok">
+                          {villaStats.completed}
+                        </strong>
+                        <span className="exec-summary__kpi-note">
+                          {villaStats.notStarted} not started
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="exec-summary__kpi">
+                      <span className="exec-summary__kpi-label">Zones behind</span>
+                      <strong className="exec-summary__kpi-value exec-summary__kpi-value--warn">
+                        {behindZones.length}
+                      </strong>
+                      <span className="exec-summary__kpi-note">of {scaled.length} zones</span>
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              <section>
+                <h4 className="exec-summary__section-title">Schedule attention</h4>
+                {zonesFromExcel ? (
+                  villaStats.behind === 0 ? (
+                    <p className="exec-summary__empty">
+                      No villas are behind the programme in this snapshot.
+                    </p>
+                  ) : (
+                    <ul className="exec-summary__list">
+                      {villaStats.behindSample.map((v) => (
+                        <li key={`${v.section}-${v.wing}`}>
+                          <span className="exec-summary__list-primary">
+                            {v.wing}
+                            <span className="exec-summary__list-muted"> · {v.section}</span>
+                          </span>
+                          <span className="exec-summary__list-secondary">
+                            {formatProgressPct(v.actualPct)} · {v.milestone || v.status}
+                          </span>
+                        </li>
+                      ))}
+                      {villaStats.behind > villaStats.behindSample.length ? (
+                        <li className="exec-summary__list-more">
+                          +{villaStats.behind - villaStats.behindSample.length} more villas
+                          behind schedule
+                        </li>
+                      ) : null}
+                    </ul>
+                  )
+                ) : behindZones.length === 0 ? (
+                  <p className="exec-summary__empty">All zones are on schedule in this snapshot.</p>
+                ) : (
+                  <ul className="exec-summary__list">
+                    {behindZones.map((z) => (
+                      <li key={z.id}>
+                        <span className="exec-summary__list-primary">
+                          {z.code} · {z.name}
+                        </span>
+                        <span className="exec-summary__list-secondary">
+                          {formatProgressPct(z.overallProgress)}
+                          {z.remark ? ` · ${z.remark}` : ''}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section>
+                <h4 className="exec-summary__section-title">Zone performance</h4>
+                <div className="exec-summary__table-wrap">
+                  <table className="exec-summary__table">
+                    <thead>
                       <tr>
-                        <th className="px-3 py-2">Zone</th>
-                        <th className="px-3 py-2">Progress</th>
-                        <th className="px-3 py-2">Status</th>
-                        <th className="px-3 py-2">Remark</th>
+                        <th>Zone</th>
+                        <th>Progress</th>
+                        <th>Status</th>
+                        <th>Notes</th>
                       </tr>
                     </thead>
                     <tbody>
                       {scaled.map((z) => (
-                        <tr key={z.id} className="border-t border-slate-100">
-                          <td className="px-3 py-2 font-semibold text-slate-800">
-                            {z.code} · {z.name}
+                        <tr key={z.id}>
+                          <td>
+                            <span className="font-semibold text-slate-800">
+                              {z.code} · {z.name}
+                            </span>
                           </td>
-                          <td className="px-3 py-2">{z.overallProgress}%</td>
-                          <td className="px-3 py-2">{statusLabel(z.scheduleStatus)}</td>
-                          <td
-                            className={cn(
-                              'px-3 py-2 text-[11px]',
-                              z.scheduleStatus === 'behind' ? 'font-medium text-red-600' : 'text-slate-500',
-                            )}
-                          >
-                            {z.scheduleStatus === 'behind'
-                              ? z.remark?.trim() || 'Behind schedule — check forecast'
-                              : z.remark ?? '—'}
+                          <td>{formatProgressPct(z.overallProgress)}</td>
+                          <td>
+                            <span
+                              className={cn(
+                                'exec-summary__status',
+                                z.scheduleStatus === 'behind' && 'is-behind',
+                                z.scheduleStatus === 'completed' && 'is-done',
+                              )}
+                            >
+                              {statusLabel(z.scheduleStatus)}
+                            </span>
+                          </td>
+                          <td className="exec-summary__notes">
+                            {z.remark?.trim() || '—'}
                           </td>
                         </tr>
                       ))}
@@ -132,78 +276,27 @@ export function ExecutiveSummaryModal() {
                 </div>
               </section>
 
-              <section className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-slate-200 p-3">
-                  <h4 className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">
-                    Behind schedule
-                  </h4>
-                  <ul className="mt-2 space-y-1.5 text-xs text-slate-700">
-                    {behind.length === 0 && <li>All zones on schedule in this snapshot.</li>}
-                    {behind.map((z) => (
-                      <li key={z.id}>
-                        <strong>
-                          {z.code} {z.name}
-                        </strong>{' '}
-                        — {z.remark?.trim() || statusLabel(z.scheduleStatus)} ({z.overallProgress}%)
+              {insights.length > 0 ? (
+                <section>
+                  <h4 className="exec-summary__section-title">Observations</h4>
+                  <ol className="exec-summary__observations">
+                    {insights.slice(0, 4).map((i) => (
+                      <li key={i.id}>
+                        <p className="exec-summary__obs-title">{i.title}</p>
+                        <p className="exec-summary__obs-body">{i.body}</p>
+                        {i.action ? (
+                          <p className="exec-summary__obs-action">Recommended: {i.action}</p>
+                        ) : null}
                       </li>
                     ))}
-                  </ul>
-                </div>
-                <div className="rounded-xl border border-slate-200 p-3">
-                  <h4 className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">
-                    Cut–fill progress
-                  </h4>
-                  <p className="mt-2 text-xs text-slate-600">
-                    Cut {totalCut.toLocaleString()} / {plannedCut.toLocaleString()} m³
-                  </p>
-                  <p className="mt-1 text-xs text-slate-600">
-                    Fill {totalFill.toLocaleString()} / {plannedFill.toLocaleString()} m³
-                  </p>
-                  <p className="mt-2 font-display text-2xl font-extrabold text-slate-900">
-                    {earthworkPct}%
-                    <span className="ml-1 text-xs font-semibold text-slate-400">of planned</span>
-                  </p>
-                </div>
-              </section>
+                  </ol>
+                </section>
+              ) : null}
 
-              <section>
-                <h4 className="mb-2 text-[10px] font-bold tracking-wide text-slate-400 uppercase">
-                  Critical-path forecasts
-                </h4>
-                <ul className="space-y-2">
-                  {(critical.length ? critical : forecasts.slice(0, 3)).map((f) => {
-                    const z = zones.find((x) => x.id === f.zoneId)
-                    return (
-                      <li key={f.id} className="rounded-lg border border-rose-100 bg-rose-50/50 px-3 py-2 text-xs">
-                        <strong>
-                          Zone {z?.code ?? '—'} · {f.phase}
-                        </strong>{' '}
-                        — {f.slipDays}d slip ({f.probability}%) · {f.impact}
-                      </li>
-                    )
-                  })}
-                </ul>
-              </section>
-
-              <section>
-                <h4 className="mb-2 text-[10px] font-bold tracking-wide text-slate-400 uppercase">
-                  Top insights
-                </h4>
-                <ul className="space-y-2">
-                  {insights.slice(0, 4).map((i) => (
-                    <li key={i.id} className="rounded-lg border border-slate-200 px-3 py-2 text-xs">
-                      <strong className="text-slate-900">{i.title}</strong>
-                      <p className="mt-1 text-slate-600">{i.body}</p>
-                      {i.action && <p className="mt-1 font-semibold text-amber-800">→ {i.action}</p>}
-                    </li>
-                  ))}
-                </ul>
-              </section>
-
-              <p className="text-[10px] text-slate-400">
-                Generated from the active project workspace (Excel status + survey stills where linked). Replace with live API feeds when
-                source data is available.
-              </p>
+              <footer className="exec-summary__footer">
+                Prepared from the active project workbook and linked survey stills. Figures
+                refresh when the Analysis sheet or mission snapshot changes.
+              </footer>
             </div>
           </motion.aside>
         </>

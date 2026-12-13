@@ -10,7 +10,7 @@ import {
   zonesForExcelSnapshot,
 } from '@/services/excel/excelSnapshots'
 import { SiteProgressBreakdown } from '@/features/dashboard/SiteProgressBreakdown'
-import { isVillaDelayed } from '@/services/excel/villaStatus'
+import { isVillaBehindSchedule, isVillaDelayed } from '@/services/excel/villaStatus'
 
 type OpenPanel = 'progress' | 'behind' | 'variance' | null
 
@@ -52,10 +52,18 @@ export function KpiStrip() {
         actualPct: excelSnapDate ? villaPctForExcelSnapshot(v, excelSnapDate) : v.actualPct,
       }))
   }, [excelVillas, excelSnapDate])
+  const behindVillaRows = useMemo(
+    () =>
+      snapshotVillas
+        .filter((v) => isVillaBehindSchedule(v))
+        .sort((a, b) => a.actualPct - b.actualPct),
+    [snapshotVillas],
+  )
   const delayedVillaRows = useMemo(
     () => snapshotVillas.filter((v) => isVillaDelayed(v)).sort((a, b) => a.actualPct - b.actualPct),
     [snapshotVillas],
   )
+  const behindVillas = behindVillaRows.length
   const delayedVillas = delayedVillaRows.length
   const peakSlip = forecasts.reduce((m, f) => Math.max(m, f.slipDays), 0)
   const criticalSlip = forecasts
@@ -105,9 +113,9 @@ export function KpiStrip() {
             </span>
             <span className="kpi-tile__body">
               <span className="kpi-tile__label">Behind schedule</span>
-              <span className="kpi-tile__value">{delayedVillas}</span>
-              <span className={cn('kpi-tile__meta', delayedVillas ? 'is-warn' : 'is-good')}>
-                {delayedVillas ? 'Villas behind plan' : 'No villas behind'}
+              <span className="kpi-tile__value">{behindVillas}</span>
+              <span className={cn('kpi-tile__meta', behindVillas ? 'is-warn' : 'is-good')}>
+                {behindVillas ? 'Villas behind plan' : 'No villas behind'}
               </span>
             </span>
             <span className="kpi-tile__action">Open villas</span>
@@ -242,10 +250,10 @@ export function KpiStrip() {
             </header>
             <div className="variance-board">
               <div className="variance-board__list">
-                {delayedVillaRows.length === 0 ? (
+                {behindVillaRows.length === 0 ? (
                   <p className="px-1 text-sm text-slate-500">No villas are behind on this date.</p>
                 ) : (
-                  delayedVillaRows.map((v) => (
+                  behindVillaRows.map((v) => (
                     <button
                       key={`${v.section}-${v.wing}`}
                       type="button"
@@ -301,39 +309,39 @@ export function KpiStrip() {
 
             <div className="variance-board">
               <div className="variance-board__list">
-                {zonesFromExcel
-                  ? delayedVillaRows
-                      .slice(0, 12)
-                      .map((v) => (
-                        <button
-                          key={`${v.section}-${v.wing}`}
-                          type="button"
-                          className="variance-card"
-                          onClick={() => {
-                            const z = scaled.find(
-                              (zone) =>
-                                zone.name.toLowerCase() === v.section.toLowerCase(),
-                            )
-                            if (z) void selectZone(z.id)
-                          }}
-                        >
-                          <div className="variance-card__top">
-                            <div>
-                              <p className="variance-card__zone">
-                                {v.wing} · {v.section}
-                              </p>
-                              <p className="variance-card__phase">
-                                {v.milestone || v.status}
-                              </p>
-                            </div>
-                            <span className="variance-badge bad">{formatProgressPct(v.actualPct)}</span>
+                {zonesFromExcel ? (
+                  delayedVillaRows.length === 0 ? (
+                    <p className="px-1 text-sm text-slate-500">
+                      No plots carry an explicit Delayed flag in the workbook.
+                    </p>
+                  ) : (
+                    delayedVillaRows.slice(0, 12).map((v) => (
+                      <button
+                        key={`${v.section}-${v.wing}`}
+                        type="button"
+                        className="variance-card"
+                        onClick={() => {
+                          const z = scaled.find(
+                            (zone) => zone.name.toLowerCase() === v.section.toLowerCase(),
+                          )
+                          if (z) void selectZone(z.id)
+                        }}
+                      >
+                        <div className="variance-card__top">
+                          <div>
+                            <p className="variance-card__zone">
+                              {v.wing} · {v.section}
+                            </p>
+                            <p className="variance-card__phase">{v.milestone || v.status}</p>
                           </div>
-                          {v.remark ? (
-                            <p className="variance-card__note">{v.remark}</p>
-                          ) : null}
-                        </button>
-                      ))
-                  : forecasts.map((f) => {
+                          <span className="variance-badge bad">{formatProgressPct(v.actualPct)}</span>
+                        </div>
+                        {v.remark ? <p className="variance-card__note">{v.remark}</p> : null}
+                      </button>
+                    ))
+                  )
+                ) : (
+                  forecasts.map((f) => {
                       const zone = scaled.find((z) => z.id === f.zoneId)
                       const slip =
                         whatIfActive && f.zoneId === 'zone_a'
@@ -377,7 +385,8 @@ export function KpiStrip() {
                           <p className="variance-card__note">{f.impact}</p>
                         </button>
                       )
-                    })}
+                    })
+                )}
               </div>
 
               {!zonesFromExcel ? (

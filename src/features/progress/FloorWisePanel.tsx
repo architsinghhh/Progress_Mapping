@@ -18,7 +18,11 @@ import {
 import { floorRemarkKey, stageRemarkKey, zoneRemarkKey } from '@/shared/lib/workRemarks'
 import { WorkRemarkField } from '@/shared/ui/WorkRemarkField'
 import { packageForZone, villasForZone } from '@/services/excel/parseSiteWorkbook'
-import { isVillaDelayed, villaScheduleStatus } from '@/services/excel/villaStatus'
+import {
+  isVillaBehindSchedule,
+  isVillaDelayed,
+  villaScheduleStatus,
+} from '@/services/excel/villaStatus'
 
 type FloorFilter = 'working' | 'done' | 'all'
 type VillaFilter = 'delayed' | 'active' | 'completed' | 'all'
@@ -193,7 +197,11 @@ export function FloorWisePanel() {
   )
 
   const visibleVillas = useMemo(() => {
-    if (villaFilter === 'delayed') return sortedVillas.filter((v) => isVillaDelayed(v))
+    if (villaFilter === 'delayed') {
+      // Prefer explicit Delayed flag; fall back to behind-programme when none are flagged.
+      const flagged = sortedVillas.filter((v) => isVillaDelayed(v))
+      return flagged.length ? flagged : sortedVillas.filter((v) => isVillaBehindSchedule(v))
+    }
     if (villaFilter === 'completed') {
       return sortedVillas.filter((v) => villaScheduleStatus(v) === 'completed')
     }
@@ -213,12 +221,13 @@ export function FloorWisePanel() {
 
   const villaStats = useMemo(() => {
     const delayed = zoneVillas.filter((v) => isVillaDelayed(v)).length
+    const behind = zoneVillas.filter((v) => isVillaBehindSchedule(v)).length
     const completed = zoneVillas.filter((v) => villaScheduleStatus(v) === 'completed').length
     const notStarted = zoneVillas.filter((v) => /not\s*started/i.test(v.status)).length
     const avgPct = zoneVillas.length
       ? Math.round((zoneVillas.reduce((s, v) => s + v.actualPct, 0) / zoneVillas.length) * 10) / 10
       : 0
-    return { delayed, completed, notStarted, avgPct, total: zoneVillas.length }
+    return { delayed, behind, completed, notStarted, avgPct, total: zoneVillas.length }
   }, [zoneVillas])
 
   useEffect(() => {
@@ -328,15 +337,20 @@ export function FloorWisePanel() {
               <div>
                 <div className="floor-nav-label">2 · Villas · {scaledZone.name}</div>
                 <p className="text-[11px] text-slate-500">
-                  {villaStats.total} villas · avg {villaStats.avgPct}% · {villaStats.delayed} delayed ·{' '}
-                  {villaStats.notStarted} not started
+                  {villaStats.total} villas · avg {villaStats.avgPct}% · {villaStats.behind}{' '}
+                  behind · {villaStats.delayed} delayed · {villaStats.notStarted} not started
                 </p>
               </div>
               <div className="floor-table-filters" role="tablist" aria-label="Villa list filter">
                 {(
                   [
                     ['all', `All (${villaStats.total})`],
-                    ['delayed', `Delayed (${villaStats.delayed})`],
+                    [
+                      'delayed',
+                      villaStats.delayed
+                        ? `Delayed (${villaStats.delayed})`
+                        : `Behind (${villaStats.behind})`,
+                    ],
                     ['completed', `Completed (${villaStats.completed})`],
                     ['active', 'In progress'],
                   ] as const
