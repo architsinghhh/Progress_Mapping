@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Maximize2, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react'
+import { ExternalLink, Maximize2, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react'
+import { fetchPublicAsset } from '@/shared/lib/fetchPublicAsset'
 import { cn } from '@/shared/lib/utils'
 import { aciToHex } from '@/features/site-plan/dxf/aciColors'
 import { expandLwpolylineEntity } from '@/features/site-plan/dxf/bulge'
@@ -131,6 +132,7 @@ export function DxfCanvasViewer({ src, className, reloadKey = 0 }: DxfCanvasView
   const [drawing, setDrawing] = useState<ParsedDxf | null>(null)
   const [transform, setTransform] = useState<Transform>({ scale: 1, offsetX: 0, offsetY: 0 })
   const [loading, setLoading] = useState(true)
+  const [loadingPhase, setLoadingPhase] = useState<'fetch' | 'parse'>('fetch')
   const [error, setError] = useState<string | null>(null)
   const [cssSize, setCssSize] = useState({ w: 1, h: 1 })
 
@@ -147,11 +149,12 @@ export function DxfCanvasViewer({ src, className, reloadKey = 0 }: DxfCanvasView
   useEffect(() => {
     let cancelled = false
     setLoading(true)
+    setLoadingPhase('fetch')
     setError(null)
     setDrawing(null)
     void (async () => {
       try {
-        const res = await fetch(src, { cache: 'no-store' })
+        const res = await fetchPublicAsset(src)
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         const type = (res.headers.get('content-type') ?? '').toLowerCase()
         const text = await res.text()
@@ -162,7 +165,13 @@ export function DxfCanvasViewer({ src, className, reloadKey = 0 }: DxfCanvasView
           throw new Error('File does not look like a site drawing')
         }
         if (cancelled) return
+        setLoadingPhase('parse')
+        await new Promise<void>((resolve) => {
+          window.setTimeout(resolve, 0)
+        })
+        if (cancelled) return
         const parsed = parseDxf(text)
+        if (cancelled) return
         setDrawing(parsed)
         setLoading(false)
         requestAnimationFrame(() => {
@@ -339,7 +348,7 @@ export function DxfCanvasViewer({ src, className, reloadKey = 0 }: DxfCanvasView
 
         {loading ? (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-white/70 text-xs font-semibold text-slate-600">
-            Loading drawing…
+            {loadingPhase === 'parse' ? 'Parsing master drawing…' : 'Loading master drawing…'}
           </div>
         ) : null}
 
@@ -348,8 +357,17 @@ export function DxfCanvasViewer({ src, className, reloadKey = 0 }: DxfCanvasView
             <p className="text-sm font-semibold text-rose-700">Could not open drawing</p>
             <p className="max-w-md text-[11px] text-slate-600">{error}</p>
             <p className="max-w-md text-[11px] text-slate-500">
-              Place the master plan drawing in the Sage project folder, then reload.
+              Large drawings can take a moment on slow networks. Retry or open the file directly.
             </p>
+            <a
+              className="mt-1 inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700"
+              href={src}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <ExternalLink className="size-3.5" />
+              Open drawing file
+            </a>
           </div>
         ) : null}
       </div>

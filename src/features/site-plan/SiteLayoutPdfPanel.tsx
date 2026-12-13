@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useParams } from 'react-router-dom'
 import {
   Download,
   ExternalLink,
@@ -34,15 +35,6 @@ const GREENFIELD_PLANS: PlanDoc[] = [
   },
 ]
 
-const DEMO_PLANS: PlanDoc[] = [
-  {
-    id: 'master',
-    title: 'Master site layout',
-    subtitle: 'Demo layout package',
-    src: '/media/plans/demo-site-layout.pdf',
-  },
-]
-
 const BTW_PLANS: PlanDoc[] = [
   {
     id: 'master',
@@ -54,19 +46,20 @@ const BTW_PLANS: PlanDoc[] = [
 
 function plansForProject(projectId: string | undefined): PlanDoc[] {
   if (projectId === 'prj_by_the_waters') return BTW_PLANS
-  // Pilot greenfield only — never fall through Suryam excel sites to these demos.
   if (projectId === 'prj_greenfield_s7') return GREENFIELD_PLANS
-  return DEMO_PLANS
+  return []
 }
 
 /** Site Preparation — embedded PDF viewer for layout plans. */
 export function SiteLayoutPdfPanel() {
-  const project = useAppStore((s) => s.project)
-  const plans = useMemo(() => plansForProject(project?.id), [project?.id])
+  const { projectId: routeProjectId } = useParams<{ projectId: string }>()
+  const storeProjectId = useAppStore((s) => s.project?.id)
+  const projectId = storeProjectId ?? routeProjectId
+  const plans = useMemo(() => plansForProject(projectId), [projectId])
   const [activeId, setActiveId] = useState(plans[0]?.id ?? 'master')
   const [expanded, setExpanded] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
-  const [available, setAvailable] = useState<boolean | null>(null)
+  const [embedLoaded, setEmbedLoaded] = useState(false)
 
   useEffect(() => {
     setActiveId(plans[0]?.id ?? 'master')
@@ -75,41 +68,13 @@ export function SiteLayoutPdfPanel() {
   const active = plans.find((p) => p.id === activeId) ?? plans[0]
 
   useEffect(() => {
-    if (!active) {
-      setAvailable(false)
-      return
-    }
-    let cancelled = false
-    setAvailable(null)
-    void (async () => {
-      try {
-        // Must read bytes — Vite SPA fallback returns 200 HTML for missing files.
-        const res = await fetch(active.src, {
-          method: 'GET',
-          headers: { Range: 'bytes=0-7' },
-          cache: 'no-store',
-        })
-        if (cancelled) return
-        if (!(res.ok || res.status === 206)) {
-          setAvailable(false)
-          return
-        }
-        const type = (res.headers.get('content-type') ?? '').toLowerCase()
-        if (type.includes('text/html') || type.includes('application/json')) {
-          setAvailable(false)
-          return
-        }
-        const buf = new Uint8Array(await res.arrayBuffer())
-        const magic = String.fromCharCode(...buf.slice(0, 4))
-        setAvailable(magic === '%PDF' || type.includes('application/pdf'))
-      } catch {
-        if (!cancelled) setAvailable(false)
-      }
-    })()
-    return () => {
-      cancelled = true
-    }
-  }, [active, reloadKey])
+    setEmbedLoaded(false)
+    if (!active?.src) return
+    const fallback = window.setTimeout(() => setEmbedLoaded(true), 12_000)
+    return () => window.clearTimeout(fallback)
+  }, [active?.src, reloadKey])
+
+  const hasPlans = plans.length > 0 && Boolean(active?.src)
 
   return (
     <Panel
@@ -121,86 +86,89 @@ export function SiteLayoutPdfPanel() {
       className="h-full"
       bodyClassName="flex flex-col gap-3 p-3"
     >
-      <div className="pdf-viewer__toolbar">
-        <div className="pdf-viewer__tabs" role="tablist" aria-label="Layout documents">
-          {plans.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              role="tab"
-              aria-selected={p.id === active?.id}
-              className={cn('pdf-viewer__tab', p.id === active?.id && 'is-active')}
-              onClick={() => setActiveId(p.id)}
-            >
-              <FileText className="size-3.5 shrink-0" />
-              <span className="min-w-0 text-left">
-                <span className="block truncate font-semibold">{p.title}</span>
-                <span className="block truncate text-[10px] font-medium opacity-70">
-                  {p.subtitle}
-                </span>
-              </span>
-            </button>
-          ))}
+      {!hasPlans ? (
+        <div className="pdf-viewer__empty min-h-[480px] rounded-xl border border-slate-200">
+          <FileText className="size-8 text-slate-400" />
+          <h4>No layout package for this site</h4>
+          <p>Switch to By the Waters or the greenfield pilot to view a master layout PDF.</p>
         </div>
+      ) : (
+        <>
+          <div className="pdf-viewer__toolbar">
+            <div className="pdf-viewer__tabs" role="tablist" aria-label="Layout documents">
+              {plans.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={p.id === active?.id}
+                  className={cn('pdf-viewer__tab', p.id === active?.id && 'is-active')}
+                  onClick={() => setActiveId(p.id)}
+                >
+                  <FileText className="size-3.5 shrink-0" />
+                  <span className="min-w-0 text-left">
+                    <span className="block truncate font-semibold">{p.title}</span>
+                    <span className="block truncate text-[10px] font-medium opacity-70">
+                      {p.subtitle}
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
 
-        <div className="pdf-viewer__actions">
-          <button
-            type="button"
-            className="pdf-viewer__icon-btn"
-            title="Reload"
-            onClick={() => setReloadKey((k) => k + 1)}
-          >
-            <RefreshCw className="size-3.5" />
-          </button>
-          <button
-            type="button"
-            className="pdf-viewer__icon-btn"
-            title={expanded ? 'Compact height' : 'Expand viewer'}
-            onClick={() => setExpanded((v) => !v)}
-          >
-            {expanded ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
-          </button>
-          {active && available ? (
-            <>
-              <a
+            <div className="pdf-viewer__actions">
+              <button
+                type="button"
                 className="pdf-viewer__icon-btn"
-                href={active.src}
-                target="_blank"
-                rel="noreferrer"
-                title="Open in new tab"
+                title="Reload"
+                onClick={() => setReloadKey((k) => k + 1)}
               >
-                <ExternalLink className="size-3.5" />
-              </a>
-              <a className="pdf-viewer__icon-btn" href={active.src} download title="Download PDF">
-                <Download className="size-3.5" />
-              </a>
-            </>
-          ) : null}
-        </div>
-      </div>
-
-      <div className={cn('pdf-viewer__frame', expanded && 'is-expanded')}>
-        {available === null ? (
-          <div className="pdf-viewer__loading">Checking layout PDF…</div>
-        ) : null}
-
-        {available && active ? (
-          <iframe
-            key={`${active.id}-${reloadKey}`}
-            title={active.title}
-            src={`${active.src}#toolbar=1&navpanes=0&view=FitH`}
-            className="pdf-viewer__embed"
-          />
-        ) : null}
-
-        {available === false ? (
-          <div className="pdf-viewer__empty">
-            <FileText className="size-8 text-slate-400" />
-            <h4>Layout unavailable</h4>
-            <p>The master layout for this site could not be loaded. Try again in a moment.</p>
+                <RefreshCw className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                className="pdf-viewer__icon-btn"
+                title={expanded ? 'Compact height' : 'Expand viewer'}
+                onClick={() => setExpanded((v) => !v)}
+              >
+                {expanded ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+              </button>
+              {active ? (
+                <>
+                  <a
+                    className="pdf-viewer__icon-btn"
+                    href={active.src}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Open in new tab"
+                  >
+                    <ExternalLink className="size-3.5" />
+                  </a>
+                  <a className="pdf-viewer__icon-btn" href={active.src} download title="Download PDF">
+                    <Download className="size-3.5" />
+                  </a>
+                </>
+              ) : null}
+            </div>
           </div>
-        ) : null}
-      </div>
+
+          <div className={cn('pdf-viewer__frame', expanded && 'is-expanded')}>
+            {!embedLoaded ? (
+              <div className="pdf-viewer__loading">Loading layout PDF…</div>
+            ) : null}
+
+            {active ? (
+              <iframe
+                key={`${active.id}-${reloadKey}`}
+                title={active.title}
+                src={`${active.src}#toolbar=1&navpanes=0&view=FitH`}
+                className="pdf-viewer__embed"
+                onLoad={() => setEmbedLoaded(true)}
+              />
+            ) : null}
+          </div>
+        </>
+      )}
     </Panel>
   )
 }
