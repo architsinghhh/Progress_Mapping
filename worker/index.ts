@@ -78,12 +78,18 @@ async function handleAuth(request: Request, env: Env, url: URL): Promise<Respons
 
     const db = await getDb(env.MONGODB_URI)
     const users = usersCollection(db)
+    // Match email/username case-insensitively (Atlas inserts are easy to mistype).
+    const idRe = new RegExp(`^${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
     const doc = await users.findOne({
-      $or: [{ email: id }, { username: id }],
+      $or: [{ email: id }, { username: id }, { email: idRe }, { username: idRe }],
     })
     if (!doc) return json({ error: 'Invalid email/ID or password.' }, 401)
 
-    const ok = await verifyPassword(password, doc.passwordSalt, doc.passwordHash)
+    const salt = String(doc.passwordSalt ?? '')
+    const hash = String(doc.passwordHash ?? '')
+    if (!salt || !hash) return json({ error: 'Invalid email/ID or password.' }, 401)
+
+    const ok = await verifyPassword(password, salt, hash)
     if (!ok) return json({ error: 'Invalid email/ID or password.' }, 401)
 
     const token = await signJwt(
