@@ -26,19 +26,19 @@ export const byTheWatersProject: Project = {
   targetDate: '2027-12-31',
   totalAreaAcres: 35,
   description:
-    'Villa township — block zones (A–M) and Services from Projects / Suryam / By the Waters analysis workbook.',
+    'Villa township — Blocks A–M from Projects / Suryam / By the Waters Villa Analysis workbook.',
   overallProgress: 0,
   scheduleStatus: 'on_track',
   zoneCount: 0,
   lastSurveyDate: '2026-12-01',
   headline: 'Zones from Excel · Projects / Suryam / By the Waters',
-  remark: 'Sheet1 Villa No. + Remark drives block zones and status',
+  remark: 'Villa Analysis · Nov/Dec actual progress drives block zones and status',
   coverTone: 'sky',
   hasSiteCapture: true,
   excelSource: BY_THE_WATERS_ANALYSIS_XLSX,
 }
 
-/** Fallback only if Excel fails — replaced at runtime from Sheet1. */
+/** Fallback only if Excel fails — replaced at runtime from Villa Analysis. */
 export const byTheWatersZones: Zone[] = []
 
 function statusFromPct(onsite: number, planned: number): ScheduleStatus {

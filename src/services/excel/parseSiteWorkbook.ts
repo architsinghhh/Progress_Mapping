@@ -265,10 +265,12 @@ function numCell(v: unknown): number | null {
 
 /** Detect Villa Progress workbook: Zone / Villa No / Schedule Status (+ progress columns). */
 export function isVillaProgressAnalysisSheet(rows: unknown[][]): boolean {
-  const header = (rows[0] ?? []).map((c) => cellStr(c).toLowerCase())
+  const header = (rows[0] ?? []).map((c) => cellStr(c).toLowerCase().replace(/\s+/g, ' '))
   const joined = header.join('|')
+  // "Zone" or BTW "Block / Zone"
+  const hasZone = header.some((h) => /\bzone\b/.test(h) || h.includes('block'))
   return (
-    header.includes('zone') &&
+    hasZone &&
     (joined.includes('villa no') || joined.includes('villa')) &&
     (joined.includes('schedule status') ||
       joined.includes('current progress') ||
@@ -506,12 +508,18 @@ export function parseVillaProgressAnalysis(
   const latestProgressCol = progressCols[progressCols.length - 1]
 
   const villas: ParsedVillaRow[] = []
+  // Excel often leaves Block/Zone blank on continuation rows — carry forward.
+  let lastSection = ''
   for (let r = 1; r < grid.length; r++) {
     const row = grid[r]
-    const section = zoneCol >= 0 ? cellStr(row[zoneCol]) : ''
+    const sectionRaw = zoneCol >= 0 ? cellStr(row[zoneCol]) : ''
+    if (sectionRaw) lastSection = sectionRaw
+    const section = sectionRaw || lastSection
     const wing = villaCol >= 0 ? cellStr(row[villaCol]) : ''
     if (!section || !wing) continue
     if (/overall\s*site/i.test(section)) continue
+    // Skip summary / non-villa ids (e.g. overall count in villa column)
+    if (!/[A-Za-z]/.test(wing) && /^\d+$/.test(wing)) continue
 
     const progressHistory: VillaProgressPoint[] = progressCols.map((p) => ({
       iso: p.iso,
