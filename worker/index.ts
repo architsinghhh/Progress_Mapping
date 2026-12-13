@@ -38,20 +38,11 @@ export default {
       }
     }
 
-    if (url.pathname.startsWith('/Projects/')) {
-      try {
-        const gate = await gateProjectAsset(request, env, url)
-        if (gate) return gate
-        // Serve from assets with long browser cache — models/orthos/DEMs are immutable by filename.
-        const assetRes = await env.ASSETS.fetch(request)
-        return withCacheHeaders(assetRes, url.pathname)
-      } catch (err) {
-        const message = err instanceof Error ? err.message : 'Asset gate error'
-        console.error('[assets]', message)
-        return json({ error: message }, 500)
-      }
-    }
-
+    /**
+     * Do NOT proxy /Projects/* through this Worker.
+     * Free-plan Workers get ~10ms CPU — streaming 7–25MB orthos/GLBs via ASSETS.fetch
+     * stalls or 502s (felt like “5–10 minutes”). Static Assets CDN serves them directly.
+     */
     return env.ASSETS.fetch(request)
   },
 }
@@ -140,18 +131,11 @@ async function handleAuth(request: Request, env: Env, url: URL): Promise<Respons
   return json({ error: 'Not found' }, 404)
 }
 
-async function userFromCookie(
-  request: Request,
-  env: Env,
-  opts?: { /** Skip Atlas — use JWT only (asset gate; avoids Mongo RTT per GLB/ortho). */ jwtOnly?: boolean },
-): Promise<AuthUserDoc | null> {
+async function userFromCookie(request: Request, env: Env): Promise<AuthUserDoc | null> {
   const token = readCookie(request, COOKIE)
   if (!token) return null
   const payload = await verifyJwt(token, env.JWT_SECRET)
   if (!payload || typeof payload.sub !== 'string') return null
-
-  const fromClaims = userFromClaims(payload)
-  if (opts?.jwtOnly) return fromClaims
 
   try {
     const db = await getDb(env.MONGODB_URI)
@@ -163,7 +147,7 @@ async function userFromCookie(
   }
 
   // Fall back to JWT claims (demo login / Atlas user deleted mid-session).
-  return fromClaims
+  return userFromClaims(payload)
 }
 
 function sessionClaims(doc: AuthUserDoc): Record<string, unknown> {
@@ -228,46 +212,6 @@ function publicUser(doc: AuthUserDoc) {
   }
 }
 
-const BUILDER_FOLDERS: Record<string, string> = {
-  'Suryam Developers': 'bld_suryam',
-  'Horizon Developers': 'bld_horizon',
-}
-
-function canAccessBuilder(doc: AuthUserDoc, builderId: string): boolean {
-  if (doc.role === 'admin') return true
-  const ids = doc.builderIds
-  if (!ids || ids.length === 0) return true
-  if (ids.includes('*')) return true
-  return ids.includes(builderId)
-}
-
-/** Require login + builder scope for project files under /Projects/{builder}/… */
-async function gateProjectAsset(
-  request: Request,
-  env: Env,
-  url: URL,
-): Promise<Response | null> {
-  if (!env.MONGODB_URI?.trim() || !env.JWT_SECRET?.trim()) return null
-
-  // JWT only — never hit Atlas per ortho/DEM/GLB (was the main latency tax).
-  const user = await userFromCookie(request, env, { jwtOnly: true })
-  if (!user) {
-    return json({ error: 'Sign in to open project files.' }, 401)
-  }
-
-  const parts = url.pathname.split('/').filter(Boolean)
-  const folder = decodeURIComponent(parts[1] ?? '')
-  const builderId = BUILDER_FOLDERS[folder]
-  if (!builderId) {
-    if (user.role === 'admin') return null
-    return json({ error: 'Not allowed for this project pack.' }, 403)
-  }
-  if (!canAccessBuilder(user, builderId)) {
-    return json({ error: 'Not allowed for this builder.' }, 403)
-  }
-  return null
-}
-
 async function readJson(request: Request): Promise<Record<string, unknown>> {
   try {
     return (await request.json()) as Record<string, unknown>
@@ -280,30 +224,6 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },
-  })
-}
-
-/** Cache survey binaries in the browser; filenames are dated and treated as immutable. */
-function withCacheHeaders(res: Response, pathname: string): Response {
-  if (!res.ok) return res
-  const lower = pathname.toLowerCase()
-  const heavy =
-    lower.endsWith('.glb') ||
-    lower.endsWith('.gltf') ||
-    lower.endsWith('.jpg') ||
-    lower.endsWith('.jpeg') ||
-    lower.endsWith('.png') ||
-    lower.endsWith('.webp') ||
-    lower.endsWith('.xlsx') ||
-    lower.endsWith('.dxf') ||
-    lower.endsWith('.pdf')
-  if (!heavy) return res
-  const headers = new Headers(res.headers)
-  headers.set('Cache-Control', 'public, max-age=31536000, immutable')
-  return new Response(res.body, {
-    status: res.status,
-    statusText: res.statusText,
-    headers,
   })
 }
 

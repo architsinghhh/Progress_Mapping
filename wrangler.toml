@@ -16,4 +16,5 @@ not_found_handling = "single-page-application"
 # Hash passwords with: node scripts/hash-password.mjs "password" bld_suryam
 # Scope a login with builderIds: ["bld_suryam"] or ["bld_horizon"].
 # role "admin" (or builderIds ["*"]) can open every builder.
-# /Projects/Suryam Developers/… files require a matching session.
+# /Projects/… survey media is served by Static Assets CDN (not proxied through the Worker).
+# Free Workers CPU cannot stream multi‑MB orthos/GLBs without stalling.
