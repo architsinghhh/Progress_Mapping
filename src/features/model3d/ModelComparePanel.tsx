@@ -143,16 +143,19 @@ export function ModelComparePanel() {
     }
   }
 
+  // Prefer local Projects/…/models GLBs when wired (Sage + By the Waters).
+  // hasSiteCapture alone must not force the Greenfield Drive pipeline.
+  const localGlbs = localGlbAssetsForProject(project?.id)
+  if (localGlbs.length > 0 && project?.id) {
+    return (
+      <LocalGlbViewer
+        projectId={project.id}
+        siteName={project.name}
+      />
+    )
+  }
+
   if (!hasCapture) {
-    const localGlbs = localGlbAssetsForProject(project?.id)
-    if (localGlbs.length > 0 && project?.id) {
-      return (
-        <LocalGlbViewer
-          projectId={project.id}
-          siteName={project.name}
-        />
-      )
-    }
     const skpAssets = skpAssetsForProject(project?.id)
     if (skpAssets.length > 0 && project?.id) {
       return (
