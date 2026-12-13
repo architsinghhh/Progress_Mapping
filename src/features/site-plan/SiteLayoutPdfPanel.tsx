@@ -52,19 +52,17 @@ const BTW_PLANS: PlanDoc[] = [
   },
 ]
 
-function plansForProject(projectId: string | undefined, hasCapture: boolean): PlanDoc[] {
+function plansForProject(projectId: string | undefined): PlanDoc[] {
   if (projectId === 'prj_by_the_waters') return BTW_PLANS
-  if (hasCapture) return GREENFIELD_PLANS
+  // Pilot greenfield only — never fall through Suryam excel sites to these demos.
+  if (projectId === 'prj_greenfield_s7') return GREENFIELD_PLANS
   return DEMO_PLANS
 }
 
 /** Site Preparation — embedded PDF viewer for layout plans. */
 export function SiteLayoutPdfPanel() {
   const project = useAppStore((s) => s.project)
-  const plans = useMemo(
-    () => plansForProject(project?.id, Boolean(project?.hasSiteCapture)),
-    [project?.id, project?.hasSiteCapture],
-  )
+  const plans = useMemo(() => plansForProject(project?.id), [project?.id])
   const [activeId, setActiveId] = useState(plans[0]?.id ?? 'master')
   const [expanded, setExpanded] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
@@ -75,10 +73,6 @@ export function SiteLayoutPdfPanel() {
   }, [plans])
 
   const active = plans.find((p) => p.id === activeId) ?? plans[0]
-  const sourceHint =
-    project?.id === 'prj_by_the_waters'
-      ? 'Projects / By the Waters / Layout'
-      : 'public/media/plans'
 
   useEffect(() => {
     if (!active) {
@@ -122,9 +116,7 @@ export function SiteLayoutPdfPanel() {
       title="Site layout plans"
       accent="indigo"
       action={
-        <span className="text-[10px] font-semibold text-slate-500">
-          PDF viewer · {sourceHint}
-        </span>
+        <span className="text-[10px] font-semibold text-slate-500">PDF layout</span>
       }
       className="h-full"
       bodyClassName="flex flex-col gap-3 p-3"
@@ -204,16 +196,8 @@ export function SiteLayoutPdfPanel() {
         {available === false ? (
           <div className="pdf-viewer__empty">
             <FileText className="size-8 text-slate-400" />
-            <h4>Layout PDF not available</h4>
-            <p>
-              Expected file at{' '}
-              <code>
-                {project?.id === 'prj_by_the_waters'
-                  ? 'Projects/Suryam Developers/By the Waters/Layout/R2_MASTER LAYOUT.pdf'
-                  : active?.src}
-              </code>
-              . Reload after the file is deployed.
-            </p>
+            <h4>Layout unavailable</h4>
+            <p>The master layout for this site could not be loaded. Try again in a moment.</p>
           </div>
         ) : null}
       </div>

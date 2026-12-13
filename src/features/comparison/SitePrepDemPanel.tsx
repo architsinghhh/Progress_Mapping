@@ -71,7 +71,7 @@ function DemEmpty({ hasCapture }: { hasCapture: boolean }) {
   return (
     <div className={cn('siteprep-dem__empty')}>
       <Mountain className="size-5 opacity-50" />
-      <p>{hasCapture ? 'DEM still pending for this date' : 'Demo site — DEM capture not linked'}</p>
+      <p>{hasCapture ? 'No DEM for this survey date' : 'No DEM available for this site'}</p>
     </div>
   )
 }

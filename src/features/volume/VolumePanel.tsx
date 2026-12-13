@@ -35,11 +35,11 @@ export function VolumePanel() {
         className="h-full"
         bodyClassName="flex flex-col justify-center gap-2 p-5"
       >
-        <p className="text-sm font-semibold text-slate-800">Volume compute not linked yet</p>
+        <p className="text-sm font-semibold text-slate-800">Cut–fill summary</p>
         <p className="text-[12px] leading-relaxed text-slate-500">
           {zonesFromExcel
-            ? 'Sage Site Prep shows survey DEM stills and the master plan. Cut–fill quantities will appear here once DEM volume processing is wired.'
-            : 'No cut–fill package is attached to this site yet.'}
+            ? 'Quantity take-off for this site is not in the current survey package. DEM stills and the site layout are available in this tab.'
+            : 'No cut–fill figures are available for this site yet.'}
         </p>
       </Panel>
     )

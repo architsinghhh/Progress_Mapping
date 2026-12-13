@@ -169,10 +169,10 @@ export function ModelComparePanel() {
     if (project?.excelSource) {
       return (
         <Panel title="3D site model" accent="indigo" className="min-h-[320px]" bodyClassName="p-5">
-          <p className="text-sm font-semibold text-slate-800">Site GLB not linked yet</p>
+          <p className="text-sm font-semibold text-slate-800">3D model</p>
           <p className="mt-1 text-[12px] leading-relaxed text-slate-500">
-            Drop a compressed site model under Projects / … / models and wire it in model
-            assets to enable orbit view here. Ortho and Excel progress still work without it.
+            A site model is not available for this project. Ortho and progress views remain
+            available.
           </p>
         </Panel>
       )

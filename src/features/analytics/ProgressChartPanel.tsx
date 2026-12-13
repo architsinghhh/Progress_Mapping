@@ -65,11 +65,10 @@ export function ProgressChartPanel() {
   if (!snapshots.length) {
     return (
       <Panel title={title} accent="blue" className="h-auto" bodyClassName="p-5">
-        <p className="text-sm font-semibold text-slate-800">Component curves not linked</p>
+        <p className="text-sm font-semibold text-slate-800">Progress curves</p>
         <p className="mt-1 text-[12px] leading-relaxed text-slate-500">
-          Progress over time for this site comes from the villa workbook and survey
-          timeline above. Component planned-vs-actual curves will show here once that
-          series is published.
+          Villa and zone progress for this site is shown in the workbook views above.
+          Component curves are not part of the current package.
         </p>
       </Panel>
     )

@@ -62,17 +62,27 @@ function HomeTab() {
 
 function SitePreparationTab() {
   const projectId = useAppStore((s) => s.project?.id)
+  const volumes = useAppStore((s) => s.volumes)
   const isSage = projectId === 'prj_sage_repose'
+  const showVolumes = volumes.length > 0
 
   return (
     <div className="flex flex-col gap-5">
       <div className="grid gap-5 xl:grid-cols-12 xl:items-stretch">
-        <div className="min-h-[480px] xl:col-span-7 xl:h-[560px] [&>*]:h-full">
+        <div
+          className={
+            showVolumes
+              ? 'min-h-[480px] xl:col-span-7 xl:h-[560px] [&>*]:h-full'
+              : 'min-h-[480px] xl:col-span-12 xl:h-[560px] [&>*]:h-full'
+          }
+        >
           <SitePrepDemPanel />
         </div>
-        <div className="min-h-[480px] xl:col-span-5 xl:h-[560px] [&>*]:h-full">
-          <VolumePanel />
-        </div>
+        {showVolumes ? (
+          <div className="min-h-[480px] xl:col-span-5 xl:h-[560px] [&>*]:h-full">
+            <VolumePanel />
+          </div>
+        ) : null}
       </div>
       <div className="min-h-[min(72vh,780px)] [&>*]:min-h-[min(72vh,780px)]">
         {isSage ? <SiteLayoutDxfPanel /> : <SiteLayoutPdfPanel />}
