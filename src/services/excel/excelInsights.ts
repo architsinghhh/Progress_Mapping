@@ -1,5 +1,5 @@
 import type { Insight, Zone } from '@/entities/types'
-import { villasForZone, type ParsedVillaRow } from '@/services/excel/parseSiteWorkbook'
+import type { ParsedVillaRow } from '@/services/excel/parseSiteWorkbook'
 import {
   isVillaBehindSchedule,
   isVillaCompleted,
