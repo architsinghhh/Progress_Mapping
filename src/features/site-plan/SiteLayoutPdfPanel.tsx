@@ -10,6 +10,7 @@ import {
 import { Panel } from '@/shared/ui/Panel'
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/shared/lib/utils'
+import { BY_THE_WATERS_MASTER_LAYOUT_PDF } from '@/services/projects/projectAssets'
 
 type PlanDoc = {
   id: string
@@ -42,19 +43,42 @@ const DEMO_PLANS: PlanDoc[] = [
   },
 ]
 
+const BTW_PLANS: PlanDoc[] = [
+  {
+    id: 'master',
+    title: 'R2 master layout',
+    subtitle: 'By the Waters · master site layout',
+    src: BY_THE_WATERS_MASTER_LAYOUT_PDF,
+  },
+]
+
+function plansForProject(projectId: string | undefined, hasCapture: boolean): PlanDoc[] {
+  if (projectId === 'prj_by_the_waters') return BTW_PLANS
+  if (hasCapture) return GREENFIELD_PLANS
+  return DEMO_PLANS
+}
+
 /** Site Preparation — embedded PDF viewer for layout plans. */
 export function SiteLayoutPdfPanel() {
   const project = useAppStore((s) => s.project)
   const plans = useMemo(
-    () => (project?.hasSiteCapture ? GREENFIELD_PLANS : DEMO_PLANS),
-    [project?.hasSiteCapture],
+    () => plansForProject(project?.id, Boolean(project?.hasSiteCapture)),
+    [project?.id, project?.hasSiteCapture],
   )
   const [activeId, setActiveId] = useState(plans[0]?.id ?? 'master')
   const [expanded, setExpanded] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
   const [available, setAvailable] = useState<boolean | null>(null)
 
+  useEffect(() => {
+    setActiveId(plans[0]?.id ?? 'master')
+  }, [plans])
+
   const active = plans.find((p) => p.id === activeId) ?? plans[0]
+  const sourceHint =
+    project?.id === 'prj_by_the_waters'
+      ? 'Projects / By the Waters / Layout'
+      : 'public/media/plans'
 
   useEffect(() => {
     if (!active) {
@@ -99,7 +123,7 @@ export function SiteLayoutPdfPanel() {
       accent="indigo"
       action={
         <span className="text-[10px] font-semibold text-slate-500">
-          PDF viewer · public/media/plans
+          PDF viewer · {sourceHint}
         </span>
       }
       className="h-full"
@@ -172,7 +196,7 @@ export function SiteLayoutPdfPanel() {
           <iframe
             key={`${active.id}-${reloadKey}`}
             title={active.title}
-            src={`${active.src}?v=${reloadKey}#toolbar=1&navpanes=0&view=FitH`}
+            src={`${active.src}#toolbar=1&navpanes=0&view=FitH`}
             className="pdf-viewer__embed"
           />
         ) : null}
@@ -180,11 +204,15 @@ export function SiteLayoutPdfPanel() {
         {available === false ? (
           <div className="pdf-viewer__empty">
             <FileText className="size-8 text-slate-400" />
-            <h4>Add a site layout PDF</h4>
+            <h4>Layout PDF not available</h4>
             <p>
-              Place your plan file at{' '}
-              <code>public/media/plans/{active?.src.replace('/media/plans/', '')}</code> then hit
-              reload. The viewer opens it here with zoom, scroll, open, and download.
+              Expected file at{' '}
+              <code>
+                {project?.id === 'prj_by_the_waters'
+                  ? 'Projects/Suryam Developers/By the Waters/Layout/R2_MASTER LAYOUT.pdf'
+                  : active?.src}
+              </code>
+              . Reload after the file is deployed.
             </p>
           </div>
         ) : null}

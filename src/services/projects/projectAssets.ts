@@ -11,6 +11,7 @@ export type ProjectAssetKind =
   | 'drawings'
   | 'documents'
   | 'zones'
+  | 'Layout'
 
 const SURYAM = 'Suryam Developers'
 
@@ -85,6 +86,13 @@ export const BY_THE_WATERS_ANALYSIS_XLSX = projectAssetUrl(
   'prj_by_the_waters',
   'analysis',
   'By_The_Waters_02-11-2026.xlsx',
+)!
+
+/** By the Waters master layout PDF (Site Preparation → Site layout). */
+export const BY_THE_WATERS_MASTER_LAYOUT_PDF = projectAssetUrl(
+  'prj_by_the_waters',
+  'Layout',
+  'R2_MASTER LAYOUT.pdf',
 )!
 
 /** By the Waters site GLB — 01 Dec 2026 decimated (~18 MB). December switch. */

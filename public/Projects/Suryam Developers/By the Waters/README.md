@@ -11,6 +11,6 @@ Assets for `prj_by_the_waters` (Suryam Developers · Ahmedabad).
 | `orthos/` | `01-12-2026_BTW_Orthomosaic_Clipped.jpg` | Ortho · 01 Dec 2026 |
 | `dem/` | `02-11-2026_BTW_DEM.jpg` | DEM · 02 Nov 2026 |
 | `dem/` | `01-12-2026_BTW_DEM_Clipped_Decimated.jpg` | DEM · 01 Dec 2026 |
-| `Layout/` | `R2_MASTER LAYOUT.pdf` | Master layout PDF (on disk, not wired) |
+| `Layout/` | `R2_MASTER LAYOUT.pdf` | Site Preparation · Site layout PDF |
 | `drawings/` | — | Drop master plan DXF here |
 | `documents/` | — | Other reports |
