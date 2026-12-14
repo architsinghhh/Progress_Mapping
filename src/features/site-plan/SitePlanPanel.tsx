@@ -537,7 +537,7 @@ export function SitePlanPanel() {
         </AnimatePresence>
       </div>
 
-      <div className="site-plan-zone-rail flex w-full flex-col overflow-hidden max-lg:min-h-[min(52vh,420px)] lg:min-h-0">
+      <div className="site-plan-zone-rail flex w-full flex-col max-lg:overflow-visible lg:min-h-0 lg:overflow-hidden">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
           <p className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">
             {componentLabel}
@@ -642,10 +642,12 @@ export function SitePlanPanel() {
           </div>
         ) : null}
 
-        <div
-          className="scrollbar-thin flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain pr-0.5 max-lg:min-h-[220px]"
-          data-lenis-prevent
-        >
+        {/*
+          Do not use data-lenis-prevent here: a forced tall rail + prevent creates a
+          dead “white patch” where the page wheel does nothing. Lenis allowNestedScroll
+          handles real overflow; otherwise the page keeps scrolling.
+        */}
+        <div className="scrollbar-thin flex flex-col gap-1.5 pr-0.5 max-lg:overflow-visible lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
           {scaledZones.map((zone) => {
             const active = zone.id === selectedZoneId
             const fp = fpFor(zone.id)
