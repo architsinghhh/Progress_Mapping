@@ -9,13 +9,9 @@ import {
   type SurveyDem,
 } from '@/features/comparison/demSource'
 import { modelStageForMission } from '@/entities/constructionStages'
-import {
-  OrthoAspectFrame,
-  OrthoStill,
-  useImageAspect,
-} from '@/features/comparison/OrthoStillPair'
+import { OrthoStill } from '@/features/comparison/OrthoStillPair'
 
-/** Site Preparation — DEM elevation still with date picker + PPM-style fit/zoom. */
+/** Site Preparation — DEM fills the panel (cover-fit), with date picker + zoom/pan. */
 export function SitePrepDemPanel() {
   const project = useAppStore((s) => s.project)
   const missions = useAppStore((s) => s.missions)
@@ -58,7 +54,6 @@ export function SitePrepDemPanel() {
 
   const demSrc = selected?.url ?? missionMatchedUrl
   const demLabel = selected?.label ?? mission?.label ?? 'Survey'
-  const aspect = useImageAspect(demSrc)
 
   return (
     <Panel
@@ -87,9 +82,9 @@ export function SitePrepDemPanel() {
         )
       }
       className="h-full"
-      bodyClassName="flex flex-col gap-3 p-3"
+      bodyClassName="flex min-h-0 flex-1 flex-col gap-2 p-3"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
         <div>
           <span className="font-display font-bold text-slate-800">{zone?.name ?? 'Site-wide'}</span>
           <span className="mx-1.5">·</span>
@@ -99,19 +94,18 @@ export function SitePrepDemPanel() {
       </div>
 
       {demSrc ? (
-        <div className="siteprep-dem-fit" data-lenis-prevent>
-          <OrthoAspectFrame aspect={aspect} className="compare-frame--static rounded-xl">
-            <OrthoStill
-              src={demSrc}
-              label={demLabel}
-              objectFit="contain"
-              showReset
-              className="bg-[#0f172a]"
-            />
-          </OrthoAspectFrame>
+        <div className="siteprep-dem-stage" data-lenis-prevent>
+          <OrthoStill
+            key={demSrc}
+            src={demSrc}
+            objectFit="cover"
+            fill="relative"
+            showReset
+            className="siteprep-dem-stage__still"
+          />
         </div>
       ) : (
-        <div className="siteprep-dem">
+        <div className="siteprep-dem-stage siteprep-dem-stage--empty">
           <DemEmpty hasCapture={hasCapture || surveyDems} />
         </div>
       )}
