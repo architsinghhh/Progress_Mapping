@@ -6,6 +6,10 @@ import { createGltfLoader } from '@/features/model3d/createGltfLoader'
 import { getOrFetchModelBuffer } from '@/features/model3d/model3dRemoteCache'
 import { cn } from '@/shared/lib/utils'
 import type { OrthoZoneLayer } from '@/features/site-plan/OrthoZoneMap'
+import {
+  ViewerInteractionGate,
+  useViewerInteraction,
+} from '@/shared/ui/ViewerInteractionGate'
 import type { Point2 } from '@/features/site-plan/zoneFootprints'
 import type { VillaFootprint } from '@/features/site-plan/villaFootprints'
 import type { ModelZoneLayer } from '@/features/site-plan/modelFootprints'
@@ -617,8 +621,9 @@ type SitePlan3DZoneViewProps = {
 /**
  * Orbitable site GLB.
  * Native 3D marks use world XZ (model-footprints.json) — separate from 2D ortho UV.
+ * Orbit/zoom require double-click activation; taps still work when idle.
  */
-export function SitePlan3DZoneView({
+function SitePlan3DZoneViewInner({
   modelUrl,
   orthoUrl = null,
   projectId,
@@ -636,8 +641,12 @@ export function SitePlan3DZoneView({
   pickMode = false,
   active = true,
 }: SitePlan3DZoneViewProps) {
+  const { active: viewerActive } = useViewerInteraction()
+  const viewerActiveRef = useRef(viewerActive)
+  viewerActiveRef.current = viewerActive
   const useWorldZones = worldZones !== undefined
   const hostRef = useRef<HTMLDivElement>(null)
+  const controlsRef = useRef<OrbitControls | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [progress, setProgress] = useState<number | null>(0)
   const [error, setError] = useState<string | null>(null)
@@ -790,12 +799,14 @@ export function SitePlan3DZoneView({
     scene.add(key)
 
     controls = new OrbitControls(camera, renderer.domElement)
+    controlsRef.current = controls
     controls.enableDamping = true
     controls.dampingFactor = 0.06
     controls.maxPolarAngle = Math.PI / 2.05
-    controls.enablePan = true
-    controls.enableZoom = true
-    controls.enableRotate = true
+    const armed = viewerActiveRef.current
+    controls.enablePan = armed
+    controls.enableZoom = armed
+    controls.enableRotate = armed
     controls.screenSpacePanning = true
 
     const raycaster = new THREE.Raycaster()
@@ -1095,6 +1106,7 @@ export function SitePlan3DZoneView({
       renderer?.domElement.removeEventListener('pointermove', onPointerMove)
       renderer?.domElement.removeEventListener('pointerup', onPointerUp)
       controls?.dispose()
+      controlsRef.current = null
       if (overlayRef.current) {
         scene.remove(overlayRef.current)
         disposeOverlayGroup(overlayRef.current)
@@ -1126,6 +1138,14 @@ export function SitePlan3DZoneView({
       sceneRef.current = null
     }
   }, [modelUrl, orthoUrl])
+
+  useEffect(() => {
+    const c = controlsRef.current
+    if (!c) return
+    c.enablePan = viewerActive
+    c.enableZoom = viewerActive
+    c.enableRotate = viewerActive
+  }, [viewerActive])
 
   const patchAlign = (patch: Partial<ZoneWorldAlign>) => {
     const next = normalizeAlign({ ...align, ...patch })
@@ -1343,15 +1363,25 @@ export function SitePlan3DZoneView({
       ) : null}
       {status === 'ready' ? (
         <div className="pointer-events-none absolute bottom-2 right-2 z-10 rounded bg-white/85 px-1.5 py-0.5 text-[9px] text-slate-500">
-          {pickMode
-            ? useWorldZones
-              ? 'Orbit drag · tap places on 3D model (separate from 2D)'
-              : 'Orbit drag · tap to place'
-            : useWorldZones
-              ? 'Orbit · pan · zoom · extruded 3D zone volumes'
-              : 'Orbit · pan · scroll zoom · Align if needed'}
+          {!viewerActive
+            ? 'Double-click to orbit · tap still works'
+            : pickMode
+              ? useWorldZones
+                ? 'Orbit drag · tap places on 3D model (separate from 2D)'
+                : 'Orbit drag · tap to place'
+              : useWorldZones
+                ? 'Orbit · pan · zoom · extruded 3D zone volumes'
+                : 'Orbit · pan · scroll zoom · Align if needed'}
         </div>
       ) : null}
     </div>
+  )
+}
+
+export function SitePlan3DZoneView(props: SitePlan3DZoneViewProps) {
+  return (
+    <ViewerInteractionGate label="3D site" className={cn('h-full min-h-0', props.className)}>
+      <SitePlan3DZoneViewInner {...props} className="h-full min-h-0" />
+    </ViewerInteractionGate>
   )
 }

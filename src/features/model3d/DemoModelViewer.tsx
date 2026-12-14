@@ -8,6 +8,10 @@ import {
   type DemoSiteKind,
 } from '@/features/model3d/DemoSiteModelCanvas'
 import { cn } from '@/shared/lib/utils'
+import {
+  ViewerInteractionGate,
+  useViewerInteraction,
+} from '@/shared/ui/ViewerInteractionGate'
 
 type ViewMode = 'single' | 'compare'
 
@@ -34,7 +38,7 @@ function StageChips({
   )
 }
 
-function Frame({
+function FrameInner({
   kind,
   stage,
   autoRotate,
@@ -47,13 +51,15 @@ function Frame({
   fitKey: number
   tag?: string
 }) {
+  const { active: viewerActive } = useViewerInteraction()
   return (
     <div className="model3d-frame model3d-frame--tall relative w-full overflow-hidden bg-[#f3f4f6]">
       <DemoSiteModelCanvas
         key={`${kind}-${stage}-${fitKey}`}
         kind={kind}
         stage={stage}
-        autoRotate={autoRotate}
+        autoRotate={autoRotate && viewerActive}
+        interactionEnabled={viewerActive}
       />
       {tag ? (
         <div className="pointer-events-none absolute top-2 right-2 rounded-md bg-slate-900/70 px-2 py-1 text-[10px] font-bold text-white">
@@ -61,6 +67,20 @@ function Frame({
         </div>
       ) : null}
     </div>
+  )
+}
+
+function Frame(props: {
+  kind: DemoSiteKind
+  stage: DemoModelStage
+  autoRotate: boolean
+  fitKey: number
+  tag?: string
+}) {
+  return (
+    <ViewerInteractionGate label="3D model" className="w-full">
+      <FrameInner {...props} />
+    </ViewerInteractionGate>
   )
 }
 

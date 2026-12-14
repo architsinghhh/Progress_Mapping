@@ -7,6 +7,10 @@ import {
 } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
+import {
+  ViewerInteractionGate,
+  useViewerInteraction,
+} from '@/shared/ui/ViewerInteractionGate'
 
 type ContentBox = { x: number; y: number; w: number; h: number }
 type View = { zoom: number; panX: number; panY: number }
@@ -106,7 +110,8 @@ type DemFitViewerProps = {
  * DEM viewer: crop survey padding, size frame to content aspect, contain-fit
  * so nothing is trimmed (scroll zoom + drag pan).
  */
-export function DemFitViewer({ src, className }: DemFitViewerProps) {
+function DemFitViewerInner({ src, className }: DemFitViewerProps) {
+  const { allowInteract, active } = useViewerInteraction()
   const outerRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const [natural, setNatural] = useState({ w: 0, h: 0 })
@@ -195,6 +200,7 @@ export function DemFitViewer({ src, className }: DemFitViewerProps) {
     const host = hostRef.current
     if (!host) return
     const onWheel = (e: WheelEvent) => {
+      if (!allowInteract()) return
       e.preventDefault()
       e.stopPropagation()
       const intensity = e.deltaMode === 1 ? 0.045 : e.deltaMode === 2 ? 0.0025 : 0.0016
@@ -215,7 +221,7 @@ export function DemFitViewer({ src, className }: DemFitViewerProps) {
     }
     host.addEventListener('wheel', onWheel, { passive: false })
     return () => host.removeEventListener('wheel', onWheel)
-  }, [])
+  }, [allowInteract])
 
   useEffect(() => () => endPan(), [endPan])
 
@@ -223,6 +229,7 @@ export function DemFitViewer({ src, className }: DemFitViewerProps) {
     (e: ReactPointerEvent) => {
       if (e.button !== 0) return
       if ((e.target as Element | null)?.closest?.('button')) return
+      if (!allowInteract()) return
       e.preventDefault()
       endPan()
       dragging.current = true
@@ -249,7 +256,7 @@ export function DemFitViewer({ src, className }: DemFitViewerProps) {
         window.removeEventListener('pointercancel', onUp)
       }
     },
-    [endPan],
+    [allowInteract, endPan],
   )
 
   return (
@@ -260,12 +267,19 @@ export function DemFitViewer({ src, className }: DemFitViewerProps) {
     >
       <div
         ref={hostRef}
-        className="absolute inset-0 touch-none select-none overflow-hidden bg-[#0f172a]"
-        style={{ cursor: isDragging ? 'grabbing' : 'grab' }}
-        data-lenis-prevent
+        className="absolute inset-0 select-none overflow-hidden bg-[#0f172a]"
+        style={{
+          cursor: !active ? 'default' : isDragging ? 'grabbing' : 'grab',
+          touchAction: active ? 'none' : 'auto',
+        }}
+        data-lenis-prevent={active ? true : undefined}
         onPointerDown={onPointerDown}
         onContextMenu={(e) => e.preventDefault()}
-        onDoubleClick={reset}
+        onDoubleClick={(e) => {
+          if (!active) return
+          e.stopPropagation()
+          reset()
+        }}
       >
         {natural.w > 0 ? (
           <img
@@ -302,5 +316,13 @@ export function DemFitViewer({ src, className }: DemFitViewerProps) {
         </button>
       </div>
     </div>
+  )
+}
+
+export function DemFitViewer({ src, className }: DemFitViewerProps) {
+  return (
+    <ViewerInteractionGate label="DEM" className="w-full">
+      <DemFitViewerInner src={src} className={className} />
+    </ViewerInteractionGate>
   )
 }

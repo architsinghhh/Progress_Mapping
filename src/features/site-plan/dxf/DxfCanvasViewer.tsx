@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ExternalLink, Maximize2, RefreshCw, ZoomIn, ZoomOut } from 'lucide-react'
 import { fetchPublicAsset } from '@/shared/lib/fetchPublicAsset'
+import {
+  ViewerInteractionGate,
+  useViewerInteraction,
+} from '@/shared/ui/ViewerInteractionGate'
 import { cn } from '@/shared/lib/utils'
 import { aciToHex } from '@/features/site-plan/dxf/aciColors'
 import { expandLwpolylineEntity } from '@/features/site-plan/dxf/bulge'
@@ -126,7 +130,10 @@ function renderDxf(
 }
 
 /** Canvas drawing viewer — pan, wheel-zoom (scoped), fit. */
-export function DxfCanvasViewer({ src, className, reloadKey = 0 }: DxfCanvasViewerProps) {
+function DxfCanvasViewerInner({ src, className, reloadKey = 0 }: DxfCanvasViewerProps) {
+  const { allowInteract, active: viewerActive } = useViewerInteraction()
+  const allowInteractRef = useRef(allowInteract)
+  allowInteractRef.current = allowInteract
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [drawing, setDrawing] = useState<ParsedDxf | null>(null)
@@ -222,11 +229,12 @@ export function DxfCanvasViewer({ src, className, reloadKey = 0 }: DxfCanvasView
     return () => obs.disconnect()
   }, [])
 
-  // Native wheel with { passive: false } so page scroll does not steal zoom
+  // Native wheel with { passive: false } so page scroll does not steal zoom (when armed)
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
     const onWheel = (e: WheelEvent) => {
+      if (!allowInteractRef.current()) return
       e.preventDefault()
       e.stopPropagation()
       const canvas = canvasRef.current
@@ -275,6 +283,7 @@ export function DxfCanvasViewer({ src, className, reloadKey = 0 }: DxfCanvasView
   }
 
   const onPointerDown = (e: React.PointerEvent) => {
+    if (!allowInteract()) return
     dragging.current = true
     last.current = { x: e.clientX, y: e.clientY }
     ;(e.target as HTMLElement).setPointerCapture?.(e.pointerId)
@@ -297,14 +306,22 @@ export function DxfCanvasViewer({ src, className, reloadKey = 0 }: DxfCanvasView
   return (
     <div className={cn('relative flex h-full min-h-[480px] flex-col gap-2', className)}>
       <div className="flex flex-wrap items-center gap-1.5">
-        <button type="button" className="pdf-viewer__icon-btn" title="Fit drawing" onClick={fit}>
+        <button
+          type="button"
+          className="pdf-viewer__icon-btn"
+          title="Fit drawing"
+          onClick={fit}
+          disabled={!viewerActive}
+        >
           <Maximize2 className="size-3.5" />
         </button>
         <button
           type="button"
           className="pdf-viewer__icon-btn"
           title="Zoom in"
+          disabled={!viewerActive}
           onClick={() => {
+            if (!allowInteract()) return
             const c = containerRef.current
             if (!c) return
             const r = c.getBoundingClientRect()
@@ -317,7 +334,9 @@ export function DxfCanvasViewer({ src, className, reloadKey = 0 }: DxfCanvasView
           type="button"
           className="pdf-viewer__icon-btn"
           title="Zoom out"
+          disabled={!viewerActive}
           onClick={() => {
+            if (!allowInteract()) return
             const c = containerRef.current
             if (!c) return
             const r = c.getBoundingClientRect()
@@ -327,18 +346,25 @@ export function DxfCanvasViewer({ src, className, reloadKey = 0 }: DxfCanvasView
           <ZoomOut className="size-3.5" />
         </button>
         <span className="ml-auto hidden text-[10px] font-medium text-slate-400 sm:inline">
-          Drag to pan · scroll to zoom
+          {viewerActive ? 'Drag to pan · scroll to zoom' : 'Double-click drawing to control'}
         </span>
       </div>
 
       <div
         ref={containerRef}
         className="relative min-h-[480px] flex-1 overflow-hidden rounded-lg border border-slate-200 bg-white"
-        style={{ overscrollBehavior: 'contain', touchAction: 'none' }}
+        style={{
+          overscrollBehavior: 'contain',
+          touchAction: viewerActive ? 'none' : 'auto',
+        }}
+        data-lenis-prevent={viewerActive ? true : undefined}
       >
         <canvas
           ref={canvasRef}
-          className="absolute inset-0 h-full w-full cursor-grab touch-none active:cursor-grabbing"
+          className={cn(
+            'absolute inset-0 h-full w-full',
+            viewerActive ? 'cursor-grab touch-none active:cursor-grabbing' : 'cursor-default',
+          )}
           style={{ width: '100%', height: '100%' }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -372,6 +398,14 @@ export function DxfCanvasViewer({ src, className, reloadKey = 0 }: DxfCanvasView
         ) : null}
       </div>
     </div>
+  )
+}
+
+export function DxfCanvasViewer(props: DxfCanvasViewerProps) {
+  return (
+    <ViewerInteractionGate label="drawing" className={cn('h-full min-h-0', props.className)}>
+      <DxfCanvasViewerInner {...props} className="h-full min-h-0" />
+    </ViewerInteractionGate>
   )
 }
 

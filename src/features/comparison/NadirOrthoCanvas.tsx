@@ -5,6 +5,10 @@ import { createGltfLoader } from '@/features/model3d/createGltfLoader'
 import { cn } from '@/shared/lib/utils'
 import { driveModelUrlForStage, fetchModelIndex } from '@/features/model3d/modelSource'
 import type { Point2 } from '@/features/site-plan/zoneFootprints'
+import {
+  ViewerInteractionGate,
+  useViewerInteraction,
+} from '@/shared/ui/ViewerInteractionGate'
 
 const bufferCache = new Map<string, ArrayBuffer>()
 
@@ -195,20 +199,7 @@ function buildOverlayGroup(zones: ZoneOverlaySpec[], frame: MapFrame, draft?: Po
   return g
 }
 
-/**
- * Live orthographic nadir map.
- * Zone footprints live in the same 3D space as the model (exact under zoom/pan).
- */
-export function NadirOrthoCanvas({
-  stageId,
-  className,
-  label,
-  interactive = true,
-  zones = [],
-  draftPoints,
-  onMapClick,
-  pickMode = false,
-}: {
+type NadirOrthoCanvasProps = {
   stageId: string
   className?: string
   label?: string
@@ -219,8 +210,28 @@ export function NadirOrthoCanvas({
   /** Map UV 0–1000 from ground-plane raycast */
   onMapClick?: (uv: Point2) => void
   pickMode?: boolean
-}) {
+}
+
+/**
+ * Live orthographic nadir map.
+ * Zone footprints live in the same 3D space as the model (exact under zoom/pan).
+ * Zoom/pan require double-click activation.
+ */
+function NadirOrthoCanvasInner({
+  stageId,
+  className,
+  label,
+  interactive = true,
+  zones = [],
+  draftPoints,
+  onMapClick,
+  pickMode = false,
+}: NadirOrthoCanvasProps) {
+  const { active: viewerActive } = useViewerInteraction()
+  const viewerActiveRef = useRef(viewerActive)
+  viewerActiveRef.current = viewerActive
   const hostRef = useRef<HTMLDivElement>(null)
+  const controlsRef = useRef<OrbitControls | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [progress, setProgress] = useState<number | null>(0)
   const [error, setError] = useState<string | null>(null)
@@ -292,9 +303,11 @@ export function NadirOrthoCanvas({
     scene.add(sun)
 
     controls = new OrbitControls(camera, renderer.domElement)
+    controlsRef.current = controls
     controls.enableRotate = false
-    controls.enablePan = interactive
-    controls.enableZoom = interactive
+    const armed = interactive && viewerActiveRef.current
+    controls.enablePan = armed
+    controls.enableZoom = armed
     controls.enableDamping = true
     controls.dampingFactor = 0.08
     controls.screenSpacePanning = true
@@ -498,6 +511,7 @@ export function NadirOrthoCanvas({
       renderer?.domElement.removeEventListener('pointermove', onPointerMoveCtrl)
       renderer?.domElement.removeEventListener('pointerup', onPointerUp)
       controls?.dispose()
+      controlsRef.current = null
       if (overlayRef.current) {
         scene.remove(overlayRef.current)
         disposeOverlayGroup(overlayRef.current)
@@ -521,6 +535,13 @@ export function NadirOrthoCanvas({
       frameRef.current = null
     }
   }, [stageId, interactive])
+
+  useEffect(() => {
+    const c = controlsRef.current
+    if (!c || !interactive) return
+    c.enablePan = viewerActive
+    c.enableZoom = viewerActive
+  }, [viewerActive, interactive])
 
   return (
     <div className={cn('relative h-full w-full overflow-hidden bg-[#dce6de]', className)}>
@@ -554,9 +575,18 @@ export function NadirOrthoCanvas({
       ) : null}
       {status === 'ready' && interactive ? (
         <div className="pointer-events-none absolute bottom-2 right-2 z-10 rounded bg-white/85 px-1.5 py-0.5 text-[9px] text-slate-500">
-          Scroll zoom · drag pan
+          {viewerActive ? 'Scroll zoom · drag pan' : 'Double-click to zoom'}
         </div>
       ) : null}
     </div>
+  )
+}
+
+export function NadirOrthoCanvas(props: NadirOrthoCanvasProps) {
+  if (props.interactive === false) return <NadirOrthoCanvasInner {...props} />
+  return (
+    <ViewerInteractionGate label="ortho map" className={cn('h-full min-h-0', props.className)}>
+      <NadirOrthoCanvasInner {...props} className="h-full min-h-0" />
+    </ViewerInteractionGate>
   )
 }

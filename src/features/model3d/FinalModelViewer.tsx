@@ -9,6 +9,10 @@ import {
 import { SiteModelCanvas } from '@/features/model3d/SiteModelCanvas'
 import { RotateCcw, RotateCw } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
+import {
+  ViewerInteractionGate,
+  useViewerInteraction,
+} from '@/shared/ui/ViewerInteractionGate'
 
 type FinalModelViewerProps = {
   title?: string
@@ -16,11 +20,12 @@ type FinalModelViewerProps = {
   className?: string
 }
 
-export function FinalModelViewer({
+function FinalModelViewerInner({
   title = '3D Site Model',
   compact = false,
   className,
 }: FinalModelViewerProps) {
+  const { active: viewerActive } = useViewerInteraction()
   const [autoRotate, setAutoRotate] = useState(false)
   const [fitKey, setFitKey] = useState(0)
   const [stages, setStages] = useState<ModelStageEntry[]>([])
@@ -111,13 +116,22 @@ export function FinalModelViewer({
             modelUrl={modelUrl}
             blank={isBlank}
             label={active?.label ?? 'site model'}
-            autoRotate={autoRotate}
+            autoRotate={autoRotate && viewerActive}
             fitKey={fitKey}
             performance="auto"
             active
+            interactionEnabled={viewerActive}
           />
         )}
       </div>
     </Panel>
+  )
+}
+
+export function FinalModelViewer(props: FinalModelViewerProps) {
+  return (
+    <ViewerInteractionGate label="3D model" className={cn('h-full min-h-0', props.className)}>
+      <FinalModelViewerInner {...props} className="h-full" />
+    </ViewerInteractionGate>
   )
 }

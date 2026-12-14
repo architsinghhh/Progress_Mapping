@@ -20,8 +20,6 @@ function shouldPreventLenis(node: HTMLElement) {
         '.evidence-drawer',
         '.workspace-drawer-root',
         '.scrollbar-thin',
-        '.pdf-viewer__frame',
-        '.pdf-viewer__embed',
       ].join(', '),
     ),
   )

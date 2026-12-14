@@ -94,6 +94,8 @@ type SiteModelCanvasProps = {
   fitKey?: number
   /** Pause GPU work when hidden (ASI `active` pattern). */
   active?: boolean
+  /** When false, orbit zoom/pan/rotate are locked (double-click gate). */
+  interactionEnabled?: boolean
   performance?: 'auto' | 'balanced' | 'quality'
   /**
    * When false (compare panes), never attach a shared scene root —
@@ -115,6 +117,7 @@ export function SiteModelCanvas({
   className,
   fitKey = 0,
   active = true,
+  interactionEnabled = true,
   performance = 'auto',
   isolateScene = false,
 }: SiteModelCanvasProps) {
@@ -133,6 +136,15 @@ export function SiteModelCanvas({
   const performanceRef = useRef(performance)
   performanceRef.current = performance
   const ownsGeometryRef = useRef(false)
+
+  useEffect(() => {
+    const controls = controlsRef.current
+    if (!controls) return
+    controls.enableZoom = interactionEnabled
+    controls.enablePan = interactionEnabled
+    controls.enableRotate = interactionEnabled
+    if (!interactionEnabled) controls.autoRotate = false
+  }, [interactionEnabled])
 
   const sceneRef = useRef<THREE.Scene | null>(null)
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null)

@@ -58,9 +58,22 @@ export function WorkspaceNav({ hostDrawer = false }: WorkspaceNavProps) {
   const triggerRef = useRef<HTMLButtonElement>(null)
   const edgeOpenTimer = useRef<number | null>(null)
   const leaveCloseTimer = useRef<number | null>(null)
+  /** After close, ignore left-edge reopen for a beat (stops open/close flicker). */
+  const edgeCooldownUntil = useRef(0)
+  /**
+   * While the pointer stays in the left margin after an open/close, block another
+   * edge-open. Clears only after the pointer leaves past EXIT_X (hysteresis).
+   */
+  const edgeLatch = useRef(false)
+  const openRef = useRef(open)
+  openRef.current = open
   const isDrawerHost = hostDrawer
   const panelId = useId()
   const activeTab = tabs.find((t) => t.id === workspaceTab) ?? tabs[0]
+
+  const EDGE_OPEN_X = 8
+  const EDGE_KEEP_X = 28
+  const EDGE_EXIT_X = 44
 
   const clearEdgeTimer = () => {
     if (edgeOpenTimer.current != null) {
@@ -76,14 +89,25 @@ export function WorkspaceNav({ hostDrawer = false }: WorkspaceNavProps) {
     }
   }
 
+  const closeMenu = (cooldownMs = 900) => {
+    clearEdgeTimer()
+    clearLeaveCloseTimer()
+    edgeCooldownUntil.current = Date.now() + cooldownMs
+    edgeLatch.current = true
+    setOpen(false)
+  }
+
   const scheduleLeaveClose = (e: ReactMouseEvent) => {
     const next = e.relatedTarget
-    if (next instanceof Element && next.closest('.workspace-burger, .workspace-drawer')) return
+    if (next instanceof Element && next.closest('.workspace-burger, .workspace-drawer, .workspace-drawer__scrim'))
+      return
+    // Drawer is inset ~0.55rem — pointer in the left margin / over scrim should keep menu open.
+    if (e.clientX <= EDGE_KEEP_X) return
     clearLeaveCloseTimer()
     leaveCloseTimer.current = window.setTimeout(() => {
       leaveCloseTimer.current = null
-      setOpen(false)
-    }, 200)
+      closeMenu(1100)
+    }, 320)
   }
 
   useEffect(
@@ -94,21 +118,63 @@ export function WorkspaceNav({ hostDrawer = false }: WorkspaceNavProps) {
     [],
   )
 
+  /** Document edge peek — latch prevents open/close flicker while parked on the left. */
+  useEffect(() => {
+    if (!isDrawerHost) return
+    const onPointerMove = (e: PointerEvent) => {
+      const x = e.clientX
+
+      if (openRef.current) {
+        clearEdgeTimer()
+        if (x <= EDGE_KEEP_X) edgeLatch.current = true
+        return
+      }
+
+      if (edgeLatch.current) {
+        if (x > EDGE_EXIT_X) edgeLatch.current = false
+        else {
+          clearEdgeTimer()
+          return
+        }
+      }
+
+      if (Date.now() < edgeCooldownUntil.current) {
+        clearEdgeTimer()
+        return
+      }
+
+      if (x <= EDGE_OPEN_X) {
+        if (edgeOpenTimer.current != null) return
+        edgeOpenTimer.current = window.setTimeout(() => {
+          edgeOpenTimer.current = null
+          if (openRef.current) return
+          if (edgeLatch.current) return
+          if (Date.now() < edgeCooldownUntil.current) return
+          edgeLatch.current = true
+          setOpen(true)
+        }, 480)
+      } else {
+        clearEdgeTimer()
+      }
+    }
+    document.addEventListener('pointermove', onPointerMove, { passive: true })
+    return () => document.removeEventListener('pointermove', onPointerMove)
+  }, [isDrawerHost, setOpen])
+
   useEffect(() => {
     if (!open || !isDrawerHost) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') closeMenu()
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [open, isDrawerHost, setOpen])
+  }, [open, isDrawerHost])
 
   useOverlayScrollLock(Boolean(isDrawerHost && open))
 
   const go = (id: WorkspaceTab) => {
-    clearLeaveCloseTimer()
     setWorkspaceTab(id)
-    setOpen(false)
+    closeMenu(400)
     forceUnlockBodyScroll()
     window.setTimeout(() => triggerRef.current?.focus(), 180)
   }
@@ -127,10 +193,7 @@ export function WorkspaceNav({ hostDrawer = false }: WorkspaceNavProps) {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.22 }}
-              onClick={() => {
-                clearLeaveCloseTimer()
-                setOpen(false)
-              }}
+              onClick={() => closeMenu()}
             />
 
             <motion.aside
@@ -160,10 +223,7 @@ export function WorkspaceNav({ hostDrawer = false }: WorkspaceNavProps) {
                   type="button"
                   className="workspace-drawer__close"
                   aria-label="Close menu"
-                  onClick={() => {
-                    clearLeaveCloseTimer()
-                    setOpen(false)
-                  }}
+                  onClick={() => closeMenu()}
                 >
                   <X className="size-4" strokeWidth={2.25} />
                 </button>
@@ -242,7 +302,13 @@ export function WorkspaceNav({ hostDrawer = false }: WorkspaceNavProps) {
         onClick={(e) => {
           e.stopPropagation()
           clearLeaveCloseTimer()
-          setOpen(!open)
+          clearEdgeTimer()
+          if (open) closeMenu(500)
+          else {
+            edgeCooldownUntil.current = 0
+            edgeLatch.current = true
+            setOpen(true)
+          }
         }}
         onMouseEnter={clearLeaveCloseTimer}
       >
@@ -252,24 +318,6 @@ export function WorkspaceNav({ hostDrawer = false }: WorkspaceNavProps) {
           <span className="workspace-burger__bar workspace-burger__bar--bot" />
         </span>
       </button>
-      {isDrawerHost &&
-        !open &&
-        createPortal(
-          <div
-            className="fixed top-0 left-0 z-[150] h-full w-1"
-            aria-hidden
-            title="Hold at left edge to open menu"
-            onMouseEnter={() => {
-              clearEdgeTimer()
-              edgeOpenTimer.current = window.setTimeout(() => {
-                edgeOpenTimer.current = null
-                setOpen(true)
-              }, 280)
-            }}
-            onMouseLeave={clearEdgeTimer}
-          />,
-          document.body,
-        )}
       {drawer}
     </>
   )

@@ -237,6 +237,8 @@ type DemoSiteModelCanvasProps = {
   stage?: DemoModelStage
   autoRotate?: boolean
   className?: string
+  /** When false, orbit/zoom/pan are locked (parent arms via double-click). */
+  interactionEnabled?: boolean
 }
 
 /** Procedural demo massing for mall / society sites (no GLB). */
@@ -245,6 +247,7 @@ export function DemoSiteModelCanvas({
   stage = 2,
   autoRotate = false,
   className,
+  interactionEnabled = true,
 }: DemoSiteModelCanvasProps) {
   const bg = useMemo(() => (kind === 'mall' ? '#f5e6d3' : '#e8faf0'), [kind])
 
@@ -274,7 +277,10 @@ export function DemoSiteModelCanvas({
           maxPolarAngle={Math.PI / 2.05}
           minDistance={12}
           maxDistance={70}
-          autoRotate={autoRotate}
+          enableZoom={interactionEnabled}
+          enablePan={interactionEnabled}
+          enableRotate={interactionEnabled}
+          autoRotate={autoRotate && interactionEnabled}
           autoRotateSpeed={0.55}
           target={[0, 2, 0]}
         />

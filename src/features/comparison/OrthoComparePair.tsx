@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { cn } from '@/shared/lib/utils'
 import { captureOrthoTopView } from '@/features/comparison/OrthoTopView'
+import {
+  ViewerInteractionGate,
+  useViewerInteraction,
+} from '@/shared/ui/ViewerInteractionGate'
 
 type StillState = {
   src: string | null
@@ -107,14 +111,17 @@ function StillPane({
   )
 }
 
-/** Side-by-side pane: independent scroll-zoom + drag-pan. */
-function ZoomableStillPane({
+/** Side-by-side pane: independent scroll-zoom + drag-pan (double-click to arm). */
+function ZoomableStillPaneInner({
   state,
   label,
 }: {
   state: StillState
   label?: string
 }) {
+  const { allowInteract, active: viewerActive } = useViewerInteraction()
+  const allowInteractRef = useRef(allowInteract)
+  allowInteractRef.current = allowInteract
   const hostRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(BASE_SCALE)
   const [tx, setTx] = useState(0)
@@ -135,6 +142,7 @@ function ZoomableStillPane({
     const host = hostRef.current
     if (!host) return
     const onWheel = (e: WheelEvent) => {
+      if (!allowInteractRef.current()) return
       e.preventDefault()
       e.stopPropagation()
       const rect = host.getBoundingClientRect()
@@ -152,12 +160,16 @@ function ZoomableStillPane({
     return () => host.removeEventListener('wheel', onWheel)
   }, [])
 
-  const onPointerDown = useCallback((e: ReactPointerEvent) => {
-    if (e.button !== 0) return
-    dragging.current = true
-    last.current = { x: e.clientX, y: e.clientY }
-    e.currentTarget.setPointerCapture(e.pointerId)
-  }, [])
+  const onPointerDown = useCallback(
+    (e: ReactPointerEvent) => {
+      if (e.button !== 0) return
+      if (!allowInteract()) return
+      dragging.current = true
+      last.current = { x: e.clientX, y: e.clientY }
+      e.currentTarget.setPointerCapture(e.pointerId)
+    },
+    [allowInteract],
+  )
 
   const onPointerMove = useCallback((e: ReactPointerEvent) => {
     if (!dragging.current) return
@@ -175,8 +187,14 @@ function ZoomableStillPane({
   return (
     <div
       ref={hostRef}
-      className="relative h-full min-h-[420px] w-full touch-none overflow-hidden bg-[#d6d0c2]"
-      style={{ cursor: dragging.current ? 'grabbing' : 'grab' }}
+      className={cn(
+        'relative h-full min-h-[420px] w-full overflow-hidden bg-[#d6d0c2]',
+        viewerActive && 'touch-none',
+      )}
+      style={{
+        cursor: !viewerActive ? 'default' : dragging.current ? 'grabbing' : 'grab',
+      }}
+      data-lenis-prevent={viewerActive ? true : undefined}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -204,10 +222,18 @@ function ZoomableStillPane({
       ) : null}
       {state.src && !state.loading ? (
         <div className="pointer-events-none absolute right-2 bottom-2 z-10 rounded-md bg-slate-900/55 px-2 py-1 text-[10px] font-semibold text-white/90 backdrop-blur">
-          Scroll zoom · drag pan
+          {viewerActive ? 'Scroll zoom · drag pan' : 'Double-click to zoom'}
         </div>
       ) : null}
     </div>
+  )
+}
+
+function ZoomableStillPane(props: { state: StillState; label?: string }) {
+  return (
+    <ViewerInteractionGate label="ortho" className="relative h-full min-h-[420px] w-full">
+      <ZoomableStillPaneInner {...props} />
+    </ViewerInteractionGate>
   )
 }
 

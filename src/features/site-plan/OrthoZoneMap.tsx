@@ -2,6 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Pointer
 import { cn } from '@/shared/lib/utils'
 import { captureOrthoTopView } from '@/features/comparison/OrthoTopView'
 import { footprintPath, type Point2 } from '@/features/site-plan/zoneFootprints'
+import {
+  ViewerInteractionGate,
+  useViewerInteraction,
+} from '@/shared/ui/ViewerInteractionGate'
 
 export type OrthoZoneLayer = {
   id: string
@@ -79,8 +83,9 @@ function fitContentBox(
 /**
  * Zone map over a locked still (GLB nadir or survey ortho).
  * Image + SVG share one content plane; clicks use SVG getScreenCTM so zoom/pan stay accurate.
+ * Zoom/pan require double-click activation (tap/pick still work when idle).
  */
-export function OrthoZoneMap({
+function OrthoZoneMapInner({
   stageId = 'final',
   imageSrc = null,
   label,
@@ -93,6 +98,9 @@ export function OrthoZoneMap({
   interactive = true,
   frame = 'square',
 }: OrthoZoneMapProps) {
+  const { allowInteract, active: viewerActive } = useViewerInteraction()
+  const allowInteractRef = useRef(allowInteract)
+  allowInteractRef.current = allowInteract
   const [src, setSrc] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -185,6 +193,7 @@ export function OrthoZoneMap({
     const viewport = viewportRef.current
     if (!host || (!interactive && !pickMode)) return
     const onWheelNative = (e: WheelEvent) => {
+      if (!allowInteractRef.current()) return
       e.preventDefault()
       e.stopPropagation()
       const el = viewport ?? host
@@ -238,6 +247,8 @@ export function OrthoZoneMap({
     if (Math.abs(dx) + Math.abs(dy) > 4) moved.current = true
     if (!moved.current) return
     if (!interactive && !pickMode) return
+    // Pan only when armed — idle drag still ends as tap for pick/select.
+    if (!viewerActive) return
     last.current = { x: e.clientX, y: e.clientY }
     setTx((v) => v + dx)
     setTy((v) => v + dy)
@@ -272,6 +283,7 @@ export function OrthoZoneMap({
         'relative flex h-full w-full items-center justify-center overflow-hidden overscroll-none bg-[#d6d0c2]',
         className,
       )}
+      data-lenis-prevent={viewerActive ? true : undefined}
     >
       <div
         ref={viewportRef}
@@ -281,7 +293,9 @@ export function OrthoZoneMap({
           pickMode
             ? 'cursor-crosshair'
             : interactive
-              ? 'cursor-grab active:cursor-grabbing'
+              ? viewerActive
+                ? 'cursor-grab active:cursor-grabbing'
+                : 'cursor-default'
               : 'cursor-default',
         )}
         onPointerDown={canInteract ? onPointerDown : undefined}
@@ -494,10 +508,20 @@ export function OrthoZoneMap({
             Reset view
           </button>
           <span className="rounded bg-white/85 px-1.5 py-0.5 text-[9px] text-slate-500">
-            Scroll zoom · drag pan
+            {viewerActive ? 'Scroll zoom · drag pan' : 'Double-click to zoom'}
           </span>
         </div>
       ) : null}
     </div>
+  )
+}
+
+export function OrthoZoneMap(props: OrthoZoneMapProps) {
+  const needsGate = props.interactive !== false || Boolean(props.pickMode)
+  if (!needsGate) return <OrthoZoneMapInner {...props} />
+  return (
+    <ViewerInteractionGate label="zone map" className={cn('h-full min-h-0', props.className)}>
+      <OrthoZoneMapInner {...props} className="h-full min-h-0" />
+    </ViewerInteractionGate>
   )
 }

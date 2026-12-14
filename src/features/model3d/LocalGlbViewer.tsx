@@ -7,6 +7,10 @@ import {
 import { Maximize2, Minimize2, RotateCcw, RotateCw } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { lockBodyScroll, unlockBodyScroll } from '@/shared/lib/bodyScrollLock'
+import {
+  ViewerInteractionGate,
+  useViewerInteraction,
+} from '@/shared/ui/ViewerInteractionGate'
 
 type LocalGlbViewerProps = {
   projectId: string
@@ -15,7 +19,8 @@ type LocalGlbViewerProps = {
 }
 
 /** Local public/.glb viewer — separate from Drive stage pipeline. */
-export function LocalGlbViewer({ projectId, siteName, className }: LocalGlbViewerProps) {
+function LocalGlbViewerInner({ projectId, siteName, className }: LocalGlbViewerProps) {
+  const { active: viewerActive } = useViewerInteraction()
   const assets = useMemo(() => localGlbAssetsForProject(projectId), [projectId])
   const [assetId, setAssetId] = useState(assets[0]?.id ?? '')
   const [autoRotate, setAutoRotate] = useState(false)
@@ -164,12 +169,21 @@ export function LocalGlbViewer({ projectId, siteName, className }: LocalGlbViewe
           key={active.url}
           modelUrl={active.url}
           label={active.label}
-          autoRotate={autoRotate}
+          autoRotate={autoRotate && viewerActive}
           fitKey={fitKey}
           performance="balanced"
           active
+          interactionEnabled={viewerActive || fullscreen}
         />
       </div>
     </div>
+  )
+}
+
+export function LocalGlbViewer(props: LocalGlbViewerProps) {
+  return (
+    <ViewerInteractionGate label="3D model" className={cn('h-full min-h-0', props.className)}>
+      <LocalGlbViewerInner {...props} className="h-full min-h-0" />
+    </ViewerInteractionGate>
   )
 }

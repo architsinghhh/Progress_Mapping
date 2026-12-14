@@ -8,6 +8,10 @@ import {
 } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
+import {
+  ViewerInteractionGate,
+  useViewerInteraction,
+} from '@/shared/ui/ViewerInteractionGate'
 
 const FIT_SCALE = 1
 /** Default: cannot zoom out past fit-to-frame. */
@@ -133,7 +137,7 @@ export function OrthoAspectFrame({
 }
 
 /** Survey orthomosaic still with fit-to-frame, scroll-zoom, drag-pan, reset. */
-export function OrthoStill({
+function OrthoStillInner({
   src,
   label,
   className,
@@ -148,6 +152,7 @@ export function OrthoStill({
   onReset,
   interactive = true,
 }: OrthoStillProps) {
+  const { allowInteract, active: viewerActive } = useViewerInteraction()
   const zoomFloor = Math.max(0.25, minZoom)
   const hostRef = useRef<HTMLDivElement>(null)
   const [local, setLocal] = useState<Transform>(identity)
@@ -162,6 +167,10 @@ export function OrthoStill({
   const [isDragging, setIsDragging] = useState(false)
   const applyRef = useRef<(next: Transform) => void>(() => {})
   const panCleanupRef = useRef<(() => void) | null>(null)
+  const allowInteractRef = useRef(allowInteract)
+  allowInteractRef.current = allowInteract
+  const interactiveRef = useRef(interactive)
+  interactiveRef.current = interactive
 
   useEffect(() => {
     if (!controlled) setLocal(identity)
@@ -195,6 +204,7 @@ export function OrthoStill({
     const host = hostRef.current
     if (!host) return
     const onWheel = (e: WheelEvent) => {
+      if (!allowInteractRef.current()) return
       e.preventDefault()
       e.stopPropagation()
       const rect = host.getBoundingClientRect()
@@ -227,6 +237,7 @@ export function OrthoStill({
     (e: ReactPointerEvent) => {
       if (!interactive || e.button !== 0) return
       if ((e.target as Element | null)?.closest?.('button')) return
+      if (!allowInteract()) return
       e.preventDefault()
       e.stopPropagation()
 
@@ -259,19 +270,28 @@ export function OrthoStill({
         window.removeEventListener('pointercancel', onUp)
       }
     },
-    [interactive, endPan],
+    [interactive, allowInteract, endPan],
   )
 
-  return (
+  const frame = (
     <div
       ref={hostRef}
       className={cn(
         'overflow-hidden bg-[#d6d0c2] select-none',
         fill === 'relative' ? 'relative h-full min-h-0 w-full' : 'absolute inset-0',
-        interactive && 'touch-none',
+        interactive && viewerActive && 'touch-none',
         className,
       )}
-      style={{ cursor: interactive ? (isDragging ? 'grabbing' : 'grab') : undefined }}
+      style={{
+        cursor: interactive
+          ? !viewerActive
+            ? 'default'
+            : isDragging
+              ? 'grabbing'
+              : 'grab'
+          : undefined,
+      }}
+      data-lenis-prevent={interactive && viewerActive ? true : undefined}
       onPointerDown={onPointerDown}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -317,6 +337,24 @@ export function OrthoStill({
         </button>
       ) : null}
     </div>
+  )
+
+  return frame
+}
+
+/** Survey orthomosaic still — double-click to arm zoom/pan when interactive. */
+export function OrthoStill(props: OrthoStillProps) {
+  const fill = props.fill ?? 'absolute'
+  if (props.interactive === false) {
+    return <OrthoStillInner {...props} />
+  }
+  return (
+    <ViewerInteractionGate
+      label="survey view"
+      className={fill === 'relative' ? 'relative h-full min-h-0 w-full' : 'absolute inset-0'}
+    >
+      <OrthoStillInner {...props} />
+    </ViewerInteractionGate>
   )
 }
 
