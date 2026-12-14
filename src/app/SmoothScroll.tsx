@@ -7,6 +7,26 @@ type SmoothScrollProps = {
   children: ReactNode
 }
 
+/** Nested / overlay scrollers Lenis must not hijack. */
+function shouldPreventLenis(node: HTMLElement) {
+  return Boolean(
+    node.closest(
+      [
+        '[data-lenis-prevent]',
+        '[data-lenis-prevent-wheel]',
+        '[role="dialog"]',
+        '.exec-summary',
+        '.exec-summary__body',
+        '.evidence-drawer',
+        '.workspace-drawer-root',
+        '.scrollbar-thin',
+        '.pdf-viewer__frame',
+        '.pdf-viewer__embed',
+      ].join(', '),
+    ),
+  )
+}
+
 function LenisLifecycle() {
   const lenis = useLenis()
   useEffect(() => {
@@ -16,7 +36,7 @@ function LenisLifecycle() {
   return null
 }
 
-/** App-wide Lenis smooth scrolling (wheel). Touch stays native. */
+/** App-wide Lenis smooth scrolling (wheel). Nested panels and overlays keep native scroll. */
 export function SmoothScroll({ children }: SmoothScrollProps) {
   return (
     <ReactLenis
@@ -27,6 +47,8 @@ export function SmoothScroll({ children }: SmoothScrollProps) {
         syncTouch: false,
         touchMultiplier: 1.4,
         wheelMultiplier: 0.95,
+        allowNestedScroll: true,
+        prevent: shouldPreventLenis,
       }}
     >
       <LenisLifecycle />

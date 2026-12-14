@@ -9,10 +9,12 @@ import {
   isVillaCompleted,
   isVillaDelayed,
 } from '@/services/excel/villaStatus'
+import { useOverlayScrollLock } from '@/shared/lib/useOverlayScrollLock'
 
 export function ExecutiveSummaryModal() {
   const open = useAppStore((s) => s.summaryOpen)
   const setSummaryOpen = useAppStore((s) => s.setSummaryOpen)
+  useOverlayScrollLock(open)
   const project = useAppStore((s) => s.project)
   const zones = useAppStore((s) => s.zones)
   const insights = useAppStore((s) => s.insights)
@@ -115,7 +117,7 @@ export function ExecutiveSummaryModal() {
               </div>
             </header>
 
-            <div className="exec-summary__body scrollbar-thin">
+            <div className="exec-summary__body scrollbar-thin" data-lenis-prevent>
               <section className="exec-summary__cover">
                 <div className="exec-summary__cover-top">
                   <div>

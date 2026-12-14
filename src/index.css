@@ -3822,6 +3822,14 @@ button.schedule-legend__item.is-active {
   }
 }
 
+/* Nested panel scroll — keep overscroll inside the box under Lenis. */
+.scrollbar-thin,
+.exec-summary__body,
+.evidence-drawer,
+[data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
 .scrollbar-thin::-webkit-scrollbar {
   width: 6px;
   height: 6px;

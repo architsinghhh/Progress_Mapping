@@ -5,10 +5,12 @@ import { StatusBadge } from '@/shared/ui/StatusBadge'
 import { ProgressBar } from '@/shared/ui/ProgressBar'
 import { X, ScanSearch, CalendarDays } from 'lucide-react'
 import { formatDate, cn } from '@/shared/lib/utils'
+import { useOverlayScrollLock } from '@/shared/lib/useOverlayScrollLock'
 
 export function EvidenceDrawer() {
   const evidenceItemId = useAppStore((s) => s.evidenceItemId)
   const openEvidence = useAppStore((s) => s.openEvidence)
+  useOverlayScrollLock(Boolean(evidenceItemId))
   const progress = useAppStore((s) => s.progress)
   const missions = useAppStore((s) => s.missions)
   const activeMissionIndex = useAppStore((s) => s.activeMissionIndex)
@@ -38,6 +40,7 @@ export function EvidenceDrawer() {
           />
           <motion.aside
             className="evidence-drawer"
+            data-lenis-prevent
             initial={{ x: '110%' }}
             animate={{ x: 0 }}
             exit={{ x: '110%' }}

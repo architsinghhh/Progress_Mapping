@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { forceUnlockBodyScroll } from '@/shared/lib/bodyScrollLock'
+import { useOverlayScrollLock } from '@/shared/lib/useOverlayScrollLock'
 import { AJNHAWK_COMPANY_NAME, AJNHAWK_TAGLINE } from '@/shared/lib/branding'
 import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
 import { useAppStore, type WorkspaceTab } from '@/store/appStore'
@@ -102,10 +103,7 @@ export function WorkspaceNav({ hostDrawer = false }: WorkspaceNavProps) {
     return () => document.removeEventListener('keydown', onKey)
   }, [open, isDrawerHost, setOpen])
 
-  useEffect(() => {
-    if (open || !isDrawerHost) return
-    forceUnlockBodyScroll()
-  }, [open, isDrawerHost])
+  useOverlayScrollLock(Boolean(isDrawerHost && open))
 
   const go = (id: WorkspaceTab) => {
     clearLeaveCloseTimer()
@@ -138,6 +136,7 @@ export function WorkspaceNav({ hostDrawer = false }: WorkspaceNavProps) {
             <motion.aside
               id={panelId}
               className="workspace-drawer"
+              data-lenis-prevent
               role="dialog"
               aria-modal="true"
               aria-label="Workspace menu"
