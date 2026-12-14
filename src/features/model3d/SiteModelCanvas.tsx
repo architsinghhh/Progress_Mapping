@@ -234,19 +234,9 @@ export function SiteModelCanvas({
     controls.maxPolarAngle = Math.PI / 2.02
     // Apply gate immediately — a later effect alone can miss the first paint
     // (controls didn't exist yet), leaving zoom armed while the viewer looks locked.
+    // Do not stopPropagation on wheel when locked — that breaks Lenis page scroll.
     applyInteractionLock(controls, interactionEnabledRef.current)
     controlsRef.current = controls
-
-    // When locked, keep page scroll and block OrbitControls from seeing the wheel
-    // (stopImmediatePropagation, but do not preventDefault).
-    const blockLockedWheel = (e: WheelEvent) => {
-      if (interactionEnabledRef.current) return
-      e.stopImmediatePropagation()
-    }
-    renderer.domElement.addEventListener('wheel', blockLockedWheel, {
-      capture: true,
-      passive: true,
-    })
 
     let needsRender = true
     let interacting = false
@@ -294,7 +284,6 @@ export function SiteModelCanvas({
       setGlReady(false)
       cancelAnimationFrame(raf)
       ro.disconnect()
-      renderer.domElement.removeEventListener('wheel', blockLockedWheel, true)
       controls.dispose()
       if (modelRef.current) {
         scene.remove(modelRef.current)
