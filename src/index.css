@@ -3182,8 +3182,30 @@ button.portfolio-stat:focus-visible {
   }
 
   .floor-flow-card {
+    max-width: 100%;
+    min-width: 0;
     max-height: min(58vh, 440px);
     -webkit-overflow-scrolling: touch;
+  }
+
+  .floor-detail-grid {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  button.schedule-legend__item {
+    min-height: 2.25rem;
+    padding: 0.4rem 0.65rem;
+    font-size: 0.7rem;
+  }
+
+  .schedule-legend {
+    gap: 0.4rem 0.55rem;
+  }
+
+  .layer-chip {
+    min-height: 2.25rem;
+    padding: 0.35rem 0.65rem;
   }
 
   .workspace-drawer {
@@ -3199,10 +3221,6 @@ button.portfolio-stat:focus-visible {
 
   .model3d-frame--tall {
     min-height: min(58vh, 420px);
-  }
-
-  .layer-chip {
-    min-height: 2rem;
   }
 }
 
@@ -4084,6 +4102,8 @@ button.schedule-legend__item.is-active {
 .floor-detail-grid__main {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
   min-height: 0;
 }
 
@@ -4133,6 +4153,9 @@ button.schedule-legend__item.is-active {
 
 .floor-table-wrap {
   flex: none;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   min-height: 0;
   max-height: min(520px, 58vh);
   overflow: auto;
@@ -4300,6 +4323,8 @@ button.schedule-legend__item.is-active {
 .floor-flow-card {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
   min-height: 0;
   max-height: min(520px, 58vh);
   overflow: auto;
