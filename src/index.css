@@ -1228,7 +1228,7 @@ body {
 .siteprep-dem-stage {
   position: relative;
   flex: 1 1 auto;
-  min-height: 320px;
+  min-height: 520px;
   width: 100%;
   overflow: hidden;
   border-radius: 1rem;
