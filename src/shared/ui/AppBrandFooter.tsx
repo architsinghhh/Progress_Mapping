@@ -1,6 +1,6 @@
 import {
   AJNHAWK_CONTACT_EMAIL,
-  AJNHAWK_CONTACT_PHONE,
+  AJNHAWK_CONTACT_PHONES,
   AJNHAWK_COPYRIGHT,
   AJNHAWK_TAGLINE,
 } from '@/shared/lib/branding'
@@ -32,10 +32,16 @@ export function AppBrandFooter({ className = '', compact = false, onLogoClick }:
             <Mail className="size-3.5 shrink-0" aria-hidden />
             {AJNHAWK_CONTACT_EMAIL}
           </a>
-          <a href={`tel:${AJNHAWK_CONTACT_PHONE.replace(/\s+/g, '')}`} className="app-brand-footer__link">
-            <Phone className="size-3.5 shrink-0" aria-hidden />
-            {AJNHAWK_CONTACT_PHONE}
-          </a>
+          {AJNHAWK_CONTACT_PHONES.map((phone) => (
+            <a
+              key={phone}
+              href={`tel:${phone.replace(/\s+/g, '')}`}
+              className="app-brand-footer__link"
+            >
+              <Phone className="size-3.5 shrink-0" aria-hidden />
+              {phone}
+            </a>
+          ))}
         </div>
       </div>
     </footer>

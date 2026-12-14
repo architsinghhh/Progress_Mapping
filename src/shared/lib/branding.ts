@@ -14,6 +14,6 @@ export const AJNHAWK_PORTFOLIO_LEAD =
 
 export const AJNHAWK_CONTACT_EMAIL = 'contact@ajnhawk.com'
 
-export const AJNHAWK_CONTACT_PHONE = '+91 98765 43210'
+export const AJNHAWK_CONTACT_PHONES = ['+91 9405052277', '+91 7600430073'] as const
 
 export const AJNHAWK_CONTACT_LABEL = 'Contact us'

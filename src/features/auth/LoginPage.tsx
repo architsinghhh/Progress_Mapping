@@ -6,7 +6,7 @@ import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
 import {
   AJNHAWK_CONTACT_EMAIL,
   AJNHAWK_CONTACT_LABEL,
-  AJNHAWK_CONTACT_PHONE,
+  AJNHAWK_CONTACT_PHONES,
   AJNHAWK_PRODUCT_NAME,
   AJNHAWK_TAGLINE,
 } from '@/shared/lib/branding'
@@ -160,13 +160,16 @@ export function LoginPage() {
                 <Mail className="size-3.5 shrink-0" aria-hidden />
                 {AJNHAWK_CONTACT_EMAIL}
               </a>
-              <a
-                href={`tel:${AJNHAWK_CONTACT_PHONE.replace(/\s+/g, '')}`}
-                className="login-contact__link"
-              >
-                <Phone className="size-3.5 shrink-0" aria-hidden />
-                {AJNHAWK_CONTACT_PHONE}
-              </a>
+              {AJNHAWK_CONTACT_PHONES.map((phone) => (
+                <a
+                  key={phone}
+                  href={`tel:${phone.replace(/\s+/g, '')}`}
+                  className="login-contact__link"
+                >
+                  <Phone className="size-3.5 shrink-0" aria-hidden />
+                  {phone}
+                </a>
+              ))}
             </div>
           </div>
         </motion.section>
