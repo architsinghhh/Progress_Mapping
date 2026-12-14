@@ -83,10 +83,10 @@ export function LoginPage() {
           {/* Logo artwork already includes the Ajnhawk wordmark — no second label. */}
           <AjnhawkLogo size="lg" className="login-brand__logo" />
           <p className="login-brand__company">{AJNHAWK_COMPANY_NAME}</p>
+          <p className="login-brand__product">{AJNHAWK_PRODUCT_NAME}</p>
           <h1 className="login-brand__title">
-            Construction
-            <span>progress,</span>
-            clearly mapped.
+            Construction progress,
+            <span>clearly mapped.</span>
           </h1>
           <p className="login-brand__sub">{AJNHAWK_TAGLINE}</p>
         </motion.section>

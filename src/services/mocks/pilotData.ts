@@ -34,6 +34,8 @@ export const project: Project = {
   remark: 'All zones closed on plan · Stage 6 handover',
   coverTone: 'sky',
   hasSiteCapture: true,
+  /** Drive/ortho capture demo under Horizon — not a Suryam live survey package. */
+  illustrative: true,
 }
 
 export const zones: Zone[] = [

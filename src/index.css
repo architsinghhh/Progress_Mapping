@@ -517,23 +517,23 @@ body {
 }
 
 .portfolio-hero__brand-name {
-  margin: 0 0 0.2rem;
+  margin: 0 0 0.15rem;
   font-family: var(--font-display);
-  font-size: clamp(1.35rem, 3.5vw, 1.85rem);
+  font-size: clamp(1.55rem, 4.2vw, 2.15rem);
   font-weight: 800;
-  letter-spacing: -0.04em;
-  line-height: 1.05;
+  letter-spacing: -0.045em;
+  line-height: 1.02;
   color: #0f172a;
 }
 
 .portfolio-hero__title {
-  margin: 0.45rem 0 0.35rem;
+  margin: 0.55rem 0 0.35rem;
   font-family: var(--font-display);
-  font-size: clamp(1.35rem, 3vw, 2.05rem);
-  font-weight: 800;
-  letter-spacing: -0.035em;
-  line-height: 1.15;
-  color: #0f172a;
+  font-size: clamp(1.05rem, 2.6vw, 1.45rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  color: #334155;
   overflow-wrap: anywhere;
 }
 
@@ -2087,13 +2087,22 @@ body {
 }
 
 .login-brand__company {
-  margin: 0.35rem 0 0.65rem;
+  margin: 0.35rem 0 0.35rem;
   font-family: Outfit, system-ui, sans-serif;
-  font-size: clamp(1.35rem, 3.8vw, 1.75rem);
+  font-size: clamp(1.65rem, 4.5vw, 2.15rem);
   font-weight: 800;
-  letter-spacing: -0.04em;
-  line-height: 1.05;
+  letter-spacing: -0.045em;
+  line-height: 1.02;
   color: var(--login-ink);
+}
+
+.login-brand__product {
+  margin: 0 0 0.85rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--login-sky);
 }
 
 .login-brand__eyebrow {
@@ -2107,13 +2116,13 @@ body {
 }
 
 .login-brand__title {
-  margin: 0;
-  max-width: 11ch;
+  margin: 0.35rem 0 0;
+  max-width: 14ch;
   font-family: Outfit, system-ui, sans-serif;
-  font-size: clamp(2rem, 5.2vw, 4.1rem);
-  font-weight: 800;
-  line-height: 0.98;
-  letter-spacing: -0.035em;
+  font-size: clamp(1.45rem, 3.6vw, 2.35rem);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
   color: var(--login-ink);
 }
 
@@ -2513,7 +2522,11 @@ body {
   }
 
   .login-brand__company {
-    font-size: clamp(1.2rem, 5vw, 1.5rem);
+    font-size: clamp(1.45rem, 6vw, 1.85rem);
+  }
+
+  .login-brand__title {
+    font-size: clamp(1.25rem, 5.5vw, 1.7rem);
   }
 
   .login-shell__spark {
@@ -2557,6 +2570,11 @@ body {
     flex-wrap: nowrap;
     padding-bottom: 0.25rem;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .chip-row::-webkit-scrollbar {
+    display: none;
   }
 
   .topbar {
@@ -2578,6 +2596,25 @@ body {
     justify-content: flex-start;
   }
 
+  .topbar__timeline {
+    margin-top: 0.35rem;
+  }
+
+  .compare-frame,
+  .compare-frame--static {
+    min-height: min(52vh, 420px);
+  }
+
+  .compare-handle {
+    width: 36px;
+    margin-left: -18px;
+  }
+
+  .compare-knob {
+    width: 2.45rem;
+    height: 2.45rem;
+  }
+
   .compare-tag {
     font-size: 0.58rem;
     padding: 0.22rem 0.45rem;
@@ -2593,10 +2630,36 @@ body {
 
   .floor-table-filter {
     font-size: 0.65rem;
+    min-height: 2rem;
+  }
+
+  .floor-table-wrap {
+    max-height: min(62vh, 480px);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .floor-flow-card {
+    max-height: min(58vh, 440px);
+    -webkit-overflow-scrolling: touch;
   }
 
   .workspace-drawer {
     width: min(18.25rem, calc(100vw - 0.8rem));
+  }
+
+  .viewer-interaction__badge {
+    font-size: 0.55rem;
+    padding: 0.22rem 0.5rem;
+    top: 0.4rem;
+    right: 0.4rem;
+  }
+
+  .model3d-frame--tall {
+    min-height: min(58vh, 420px);
+  }
+
+  .layer-chip {
+    min-height: 2rem;
   }
 }
 
