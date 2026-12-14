@@ -14,6 +14,7 @@ import {
   useViewerReset,
 } from '@/shared/ui/ViewerInteractionGate'
 import { getCachedImageAspect, preloadImage, preloadImages } from '@/shared/lib/preloadImage'
+import { usePinchZoom } from '@/shared/lib/usePinchZoom'
 
 const FIT_SCALE = 1
 /** Default: cannot zoom out past fit-to-frame. */
@@ -162,7 +163,7 @@ function OrthoStillInner({
   onReset,
   interactive = true,
 }: OrthoStillProps) {
-  const { allowInteract, active: viewerActive } = useViewerInteraction()
+  const { allowInteract, active: viewerActive, activate } = useViewerInteraction()
   const zoomFloor = Math.max(0.25, minZoom)
   const hostRef = useRef<HTMLDivElement>(null)
   const [local, setLocal] = useState<Transform>(identity)
@@ -243,12 +244,44 @@ function OrthoStillInner({
     }
   }, [interactive, zoomFloor])
 
+  const pinchActiveRef = useRef(false)
+  const activateRef = useRef(activate)
+  activateRef.current = activate
+  usePinchZoom(hostRef, {
+    enabled: () => interactiveRef.current,
+    onPinchStart: () => {
+      activateRef.current()
+      pinchActiveRef.current = true
+      endPan()
+    },
+    onPinchEnd: () => {
+      pinchActiveRef.current = false
+    },
+    onPinch: ({ factor, clientX, clientY }) => {
+      const host = hostRef.current
+      if (!host) return
+      const rect = host.getBoundingClientRect()
+      const mx = clientX - rect.left - rect.width / 2
+      const my = clientY - rect.top - rect.height / 2
+      const { scale: s0, tx: tx0, ty: ty0 } = transformRef.current
+      const s1 = Math.min(MAX_ZOOM, Math.max(zoomFloor, s0 * factor))
+      if (s1 === s0) return
+      const k = s1 / s0
+      applyRef.current({
+        scale: s1,
+        tx: mx - k * (mx - tx0),
+        ty: my - k * (my - ty0),
+      })
+    },
+  })
+
   useEffect(() => () => endPan(), [endPan])
 
   const onPointerDown = useCallback(
     (e: ReactPointerEvent) => {
       if (!interactive || e.button !== 0) return
       if ((e.target as Element | null)?.closest?.('button')) return
+      if (pinchActiveRef.current) return
       if (!allowInteract()) return
       e.preventDefault()
       e.stopPropagation()
@@ -259,7 +292,7 @@ function OrthoStillInner({
       last.current = { x: e.clientX, y: e.clientY }
 
       const onMove = (ev: PointerEvent) => {
-        if (!dragging.current) return
+        if (!dragging.current || pinchActiveRef.current) return
         ev.preventDefault()
         const dx = ev.clientX - last.current.x
         const dy = ev.clientY - last.current.y
@@ -302,6 +335,8 @@ function OrthoStillInner({
               ? 'grabbing'
               : 'grab'
           : undefined,
+        // pan-y when idle: page can scroll; browser won't steal pinch (we handle it).
+        touchAction: interactive ? (viewerActive ? 'none' : 'pan-y') : undefined,
       }}
       data-lenis-prevent={interactive && viewerActive ? true : undefined}
       onPointerDown={onPointerDown}
@@ -334,20 +369,70 @@ function OrthoStillInner({
       )}
       {label ? <div className="compare-tag left-2 z-20">{label}</div> : null}
       {src && showReset ? (
-        <button
-          type="button"
-          className="absolute right-2 bottom-2 z-30 inline-flex items-center gap-1 rounded-md bg-slate-900/60 px-2 py-1 text-[10px] font-semibold text-white backdrop-blur hover:bg-slate-900/80"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.preventDefault()
-            e.stopPropagation()
-            reset()
-          }}
-          title="Reset zoom / pan"
-        >
-          <RotateCcw className="size-3" />
-          Reset
-        </button>
+        <div className="pointer-events-none absolute right-2 bottom-2 z-30 flex items-center gap-1">
+          {viewerActive ? (
+            <>
+              <button
+                type="button"
+                className="pointer-events-auto rounded-md bg-slate-900/70 px-2.5 py-1.5 text-[12px] font-bold text-white backdrop-blur hover:bg-slate-900/90"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  if (!allowInteract()) return
+                  const { scale: s0, tx: tx0, ty: ty0 } = transformRef.current
+                  const s1 = Math.min(MAX_ZOOM, Math.max(zoomFloor, s0 * 1.25))
+                  if (s1 === s0) return
+                  const k = s1 / s0
+                  apply({
+                    scale: s1,
+                    tx: 0 - k * (0 - tx0),
+                    ty: 0 - k * (0 - ty0),
+                  })
+                }}
+                title="Zoom in"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                className="pointer-events-auto rounded-md bg-slate-900/70 px-2.5 py-1.5 text-[12px] font-bold text-white backdrop-blur hover:bg-slate-900/90"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  if (!allowInteract()) return
+                  const { scale: s0, tx: tx0, ty: ty0 } = transformRef.current
+                  const s1 = Math.min(MAX_ZOOM, Math.max(zoomFloor, s0 / 1.25))
+                  if (s1 === s0) return
+                  const k = s1 / s0
+                  apply({
+                    scale: s1,
+                    tx: 0 - k * (0 - tx0),
+                    ty: 0 - k * (0 - ty0),
+                  })
+                }}
+                title="Zoom out"
+              >
+                −
+              </button>
+            </>
+          ) : null}
+          <button
+            type="button"
+            className="pointer-events-auto inline-flex items-center gap-1 rounded-md bg-slate-900/60 px-2 py-1.5 text-[10px] font-semibold text-white backdrop-blur hover:bg-slate-900/80"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              reset()
+            }}
+            title="Reset zoom / pan"
+          >
+            <RotateCcw className="size-3" />
+            Reset
+          </button>
+        </div>
       ) : null}
     </div>
   )
@@ -551,7 +636,11 @@ function OrthoStillSliderInner({
     }
   }, [thenSrc])
 
-  const { allowInteract, active: viewerActive } = useViewerInteraction()
+  const { allowInteract, active: viewerActive, activate } = useViewerInteraction()
+  const allowInteractRef = useRef(allowInteract)
+  allowInteractRef.current = allowInteract
+  const activateRef = useRef(activate)
+  activateRef.current = activate
   useViewerReset(() => setT({ ...identity }))
 
   useEffect(() => {
@@ -580,6 +669,36 @@ function OrthoStillSliderInner({
     return () => host.removeEventListener('wheel', onWheel)
   }, [allowInteract])
 
+  const pinchActiveRef = useRef(false)
+  usePinchZoom(trackRef, {
+    enabled: () => true,
+    onPinchStart: () => {
+      activateRef.current()
+      pinchActiveRef.current = true
+      panDragging.current = false
+      sliderDragging.current = false
+    },
+    onPinchEnd: () => {
+      pinchActiveRef.current = false
+    },
+    onPinch: ({ factor, clientX, clientY }) => {
+      const host = trackRef.current
+      if (!host) return
+      const rect = host.getBoundingClientRect()
+      const mx = clientX - rect.left - rect.width / 2
+      const my = clientY - rect.top - rect.height / 2
+      const { scale: s0, tx: tx0, ty: ty0 } = tRef.current
+      const s1 = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, s0 * factor))
+      if (s1 === s0) return
+      const k = s1 / s0
+      setT({
+        scale: s1,
+        tx: mx - k * (mx - tx0),
+        ty: my - k * (my - ty0),
+      })
+    },
+  })
+
   const moveSliderTo = (clientX: number) => {
     const el = trackRef.current
     if (!el || !onSliderPosition) return
@@ -599,11 +718,15 @@ function OrthoStillSliderInner({
     <OrthoAspectFrame aspect={aspect}>
       <div
         ref={trackRef}
-        className="absolute inset-0 touch-none select-none bg-[#d6d0c2]"
+        className="absolute inset-0 select-none bg-[#d6d0c2]"
         data-lenis-prevent={viewerActive ? true : undefined}
-        style={{ cursor: panDragging.current ? 'grabbing' : viewerActive ? 'grab' : 'default' }}
+        style={{
+          cursor: panDragging.current ? 'grabbing' : viewerActive ? 'grab' : 'default',
+          touchAction: viewerActive ? 'none' : 'pan-y',
+        }}
         onPointerDown={(e) => {
           if (e.button !== 0) return
+          if (pinchActiveRef.current) return
           if ((e.target as Element | null)?.closest?.('button')) return
           if ((e.target as Element | null)?.closest?.('.compare-handle')) {
             if (!onSliderPosition) return
@@ -618,6 +741,7 @@ function OrthoStillSliderInner({
           e.currentTarget.setPointerCapture(e.pointerId)
         }}
         onPointerMove={(e) => {
+          if (pinchActiveRef.current) return
           if (sliderDragging.current) {
             moveSliderTo(e.clientX)
             return

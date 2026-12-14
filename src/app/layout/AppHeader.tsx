@@ -93,10 +93,10 @@ export function AppHeader() {
                     aria-expanded={menuOpen}
                   >
                     <h1>
-                      {project?.name ?? 'Project'}{' '}
-                      <span className="text-slate-400">
-                        {project ? typeHint(project.type) : ''}
-                      </span>
+                      <span className="topbar-project-name">{project?.name ?? 'Project'}</span>
+                      {project ? (
+                        <span className="topbar-project-type">{typeHint(project.type)}</span>
+                      ) : null}
                     </h1>
                     <ChevronDown
                       className={cn('size-4 text-slate-400 transition', menuOpen && 'rotate-180')}
@@ -243,8 +243,8 @@ export function AppHeader() {
 }
 
 function typeHint(t: string) {
-  if (t === 'township') return '· Township'
-  if (t === 'mall') return '· Mall'
-  if (t === 'society') return '· Society'
+  if (t === 'township') return 'Township'
+  if (t === 'mall') return 'Mall'
+  if (t === 'society') return 'Society'
   return ''
 }

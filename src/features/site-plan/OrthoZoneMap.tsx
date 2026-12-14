@@ -7,6 +7,7 @@ import {
   useViewerInteraction,
   useViewerReset,
 } from '@/shared/ui/ViewerInteractionGate'
+import { usePinchZoom } from '@/shared/lib/usePinchZoom'
 
 export type OrthoZoneLayer = {
   id: string
@@ -99,9 +100,15 @@ function OrthoZoneMapInner({
   interactive = true,
   frame = 'square',
 }: OrthoZoneMapProps) {
-  const { allowInteract, active: viewerActive } = useViewerInteraction()
+  const { allowInteract, active: viewerActive, activate } = useViewerInteraction()
   const allowInteractRef = useRef(allowInteract)
   allowInteractRef.current = allowInteract
+  const activateRef = useRef(activate)
+  activateRef.current = activate
+  const interactiveRef = useRef(interactive)
+  interactiveRef.current = interactive
+  const pickModeRef = useRef(pickMode)
+  pickModeRef.current = pickMode
   const [src, setSrc] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -189,33 +196,58 @@ function OrthoZoneMapInner({
     return () => ro.disconnect()
   }, [measureContent, src])
 
+  const zoomAtClient = useCallback((clientX: number, clientY: number, factor: number) => {
+    const viewport = viewportRef.current
+    const host = hostRef.current
+    const el = viewport ?? host
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return
+    const { scale: s0, tx: tx0, ty: ty0 } = transformRef.current
+    const next = Math.min(8, Math.max(1, s0 * factor))
+    if (next === s0) return
+    const lx = clientX - rect.left
+    const ly = clientY - rect.top
+    const cx = rect.width / 2
+    const cy = rect.height / 2
+    const localX = (lx - tx0 - cx) / s0 + cx
+    const localY = (ly - ty0 - cy) / s0 + cy
+    const nextTx = lx - cx - (localX - cx) * next
+    const nextTy = ly - cy - (localY - cy) * next
+    transformRef.current = { scale: next, tx: nextTx, ty: nextTy }
+    setScale(next)
+    setTx(nextTx)
+    setTy(nextTy)
+  }, [])
+
   useEffect(() => {
     const host = hostRef.current
-    const viewport = viewportRef.current
     if (!host || (!interactive && !pickMode)) return
     const onWheelNative = (e: WheelEvent) => {
       if (!allowInteractRef.current()) return
       e.preventDefault()
       e.stopPropagation()
-      const el = viewport ?? host
-      const rect = el.getBoundingClientRect()
-      if (rect.width <= 0 || rect.height <= 0) return
-      const { scale: s0, tx: tx0, ty: ty0 } = transformRef.current
-      const next = Math.min(8, Math.max(1, s0 * (e.deltaY < 0 ? 1.12 : 1 / 1.12)))
-      if (next === s0) return
-      const lx = e.clientX - rect.left
-      const ly = e.clientY - rect.top
-      const cx = rect.width / 2
-      const cy = rect.height / 2
-      const localX = (lx - tx0 - cx) / s0 + cx
-      const localY = (ly - ty0 - cy) / s0 + cy
-      setScale(next)
-      setTx(lx - cx - (localX - cx) * next)
-      setTy(ly - cy - (localY - cy) * next)
+      zoomAtClient(e.clientX, e.clientY, e.deltaY < 0 ? 1.12 : 1 / 1.12)
     }
     host.addEventListener('wheel', onWheelNative, { passive: false })
     return () => host.removeEventListener('wheel', onWheelNative)
-  }, [interactive, pickMode])
+  }, [interactive, pickMode, zoomAtClient])
+
+  const pinchActiveRef = useRef(false)
+  usePinchZoom(hostRef, {
+    enabled: () => interactiveRef.current || pickModeRef.current,
+    onPinchStart: () => {
+      activateRef.current()
+      pinchActiveRef.current = true
+      dragging.current = false
+    },
+    onPinchEnd: () => {
+      pinchActiveRef.current = false
+    },
+    onPinch: ({ factor, clientX, clientY }) => {
+      zoomAtClient(clientX, clientY, factor)
+    },
+  })
 
   /** Screen → viewBox UV via SVG CTM (includes CSS zoom/pan on ancestors). */
   const clientToUv = useCallback((clientX: number, clientY: number): Point2 | null => {
@@ -235,6 +267,7 @@ function OrthoZoneMapInner({
 
   const onPointerDown = (e: RE<HTMLDivElement>) => {
     if (!interactive && !pickMode && !onMapTap) return
+    if (pinchActiveRef.current) return
     dragging.current = true
     moved.current = false
     last.current = { x: e.clientX, y: e.clientY }
@@ -242,7 +275,7 @@ function OrthoZoneMapInner({
   }
 
   const onPointerMove = (e: RE<HTMLDivElement>) => {
-    if (!dragging.current) return
+    if (!dragging.current || pinchActiveRef.current) return
     const dx = e.clientX - last.current.x
     const dy = e.clientY - last.current.y
     if (Math.abs(dx) + Math.abs(dy) > 4) moved.current = true
@@ -287,12 +320,14 @@ function OrthoZoneMapInner({
         className,
       )}
       data-lenis-prevent={viewerActive ? true : undefined}
+      style={{ touchAction: canInteract ? (viewerActive ? 'none' : 'pan-y') : undefined }}
     >
       <div
         ref={viewportRef}
         className={cn(
           'relative h-full w-full select-none',
-          canInteract ? 'touch-none' : 'pointer-events-none',
+          canInteract && viewerActive && 'touch-none',
+          !canInteract && 'pointer-events-none',
           pickMode
             ? 'cursor-crosshair'
             : interactive
@@ -301,6 +336,7 @@ function OrthoZoneMapInner({
                 : 'cursor-default'
               : 'cursor-default',
         )}
+        style={{ touchAction: canInteract ? (viewerActive ? 'none' : 'pan-y') : undefined }}
         onPointerDown={canInteract ? onPointerDown : undefined}
         onPointerMove={canInteract ? onPointerMove : undefined}
         onPointerUp={canInteract ? onPointerUp : undefined}
@@ -353,8 +389,8 @@ function OrthoZoneMapInner({
                   const active = Boolean(z.active)
                   const parent = z.variant === 'parent'
                   // Stroke widths in screen px (non-scaling) — stay crisp at any zoom
-                  const halo = parent ? (active ? 5 : 4) : active ? 4 : 3
-                  const ink = parent ? (active ? 2.75 : 2.25) : active ? 2.25 : 1.75
+                  const halo = parent ? (active ? 9 : 4) : active ? 7 : 3
+                  const ink = parent ? (active ? 4 : 2.25) : active ? 3.25 : 1.75
                   return (
                     <g key={`${z.id}-${i}`}>
                       <path
@@ -362,14 +398,26 @@ function OrthoZoneMapInner({
                         fill={
                           parent
                             ? active
-                              ? `${z.color}28`
+                              ? `${z.color}55`
                               : `${z.color}14`
                             : active
-                              ? `${z.color}38`
+                              ? `${z.color}66`
                               : `${z.color}1f`
                         }
                         stroke="none"
                       />
+                      {active ? (
+                        <path
+                          d={d}
+                          fill="none"
+                          stroke="rgba(14,165,233,0.85)"
+                          strokeWidth={parent ? 12 : 10}
+                          strokeLinejoin="round"
+                          strokeLinecap="round"
+                          vectorEffect="non-scaling-stroke"
+                          opacity={0.55}
+                        />
+                      ) : null}
                       <path
                         d={d}
                         fill="none"
@@ -384,7 +432,7 @@ function OrthoZoneMapInner({
                         fill="none"
                         stroke={z.color}
                         strokeWidth={ink}
-                        strokeDasharray={parent ? '8 5' : undefined}
+                        strokeDasharray={parent && !active ? '8 5' : undefined}
                         strokeLinejoin="round"
                         strokeLinecap="round"
                         vectorEffect="non-scaling-stroke"
@@ -459,18 +507,22 @@ function OrthoZoneMapInner({
               >
                 <span
                   className={cn(
-                    'block max-w-[140px] truncate rounded border px-1.5 py-0.5 text-center font-bold tracking-wide text-white shadow-sm',
+                    'block max-w-[160px] truncate rounded border px-1.5 py-0.5 text-center font-bold tracking-wide text-white shadow-sm',
                     parent ? 'text-[10px] sm:text-[11px]' : 'text-[9px] sm:text-[10px]',
+                    z.active && 'ring-2 ring-sky-400 ring-offset-1 ring-offset-transparent',
                   )}
                   style={{
-                    background: z.active ? 'rgba(15,23,42,0.94)' : 'rgba(15,23,42,0.82)',
-                    borderColor: z.color,
-                    boxShadow: `0 0 0 1px rgba(255,255,255,0.35), 0 1px 2px rgba(0,0,0,0.35)`,
+                    background: z.active ? z.color : 'rgba(15,23,42,0.82)',
+                    borderColor: z.active ? '#fff' : z.color,
+                    boxShadow: z.active
+                      ? `0 0 0 2px rgba(255,255,255,0.95), 0 4px 14px rgba(15,23,42,0.45)`
+                      : `0 0 0 1px rgba(255,255,255,0.35), 0 1px 2px rgba(0,0,0,0.35)`,
                     textShadow: '0 1px 0 rgba(0,0,0,0.45)',
+                    transform: z.active ? 'scale(1.08)' : undefined,
                   }}
                   title={z.label}
                 >
-                  {z.label}
+                  {z.active ? `● ${z.label}` : z.label}
                 </span>
               </div>
             )
@@ -497,10 +549,44 @@ function OrthoZoneMapInner({
       ) : null}
 
       {!loading && src && (interactive || pickMode) ? (
-        <div className="pointer-events-none absolute bottom-2 right-2 z-30 flex gap-1">
+        <div className="pointer-events-none absolute bottom-2 right-2 z-30 flex flex-wrap items-center justify-end gap-1">
+          {viewerActive ? (
+            <>
+              <button
+                type="button"
+                className="pointer-events-auto rounded bg-white/95 px-2 py-1 text-[11px] font-bold text-slate-700 shadow sm:text-[9px] sm:py-0.5"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  const host = hostRef.current
+                  if (!host) return
+                  const r = host.getBoundingClientRect()
+                  zoomAtClient(r.left + r.width / 2, r.top + r.height / 2, 1.25)
+                }}
+              >
+                +
+              </button>
+              <button
+                type="button"
+                className="pointer-events-auto rounded bg-white/95 px-2 py-1 text-[11px] font-bold text-slate-700 shadow sm:text-[9px] sm:py-0.5"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  const host = hostRef.current
+                  if (!host) return
+                  const r = host.getBoundingClientRect()
+                  zoomAtClient(r.left + r.width / 2, r.top + r.height / 2, 1 / 1.25)
+                }}
+              >
+                −
+              </button>
+            </>
+          ) : null}
           <button
             type="button"
-            className="pointer-events-auto rounded bg-white/90 px-1.5 py-0.5 text-[9px] font-semibold text-slate-600 shadow hover:bg-white"
+            className="pointer-events-auto rounded bg-white/90 px-1.5 py-1 text-[10px] font-semibold text-slate-600 shadow hover:bg-white sm:py-0.5 sm:text-[9px]"
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.preventDefault()
@@ -508,10 +594,10 @@ function OrthoZoneMapInner({
               resetView()
             }}
           >
-            Reset view
+            Reset
           </button>
-          <span className="rounded bg-white/85 px-1.5 py-0.5 text-[9px] text-slate-500">
-            {viewerActive ? 'Scroll zoom · drag pan' : 'Double-click to zoom'}
+          <span className="rounded bg-white/85 px-1.5 py-1 text-[10px] text-slate-500 sm:py-0.5 sm:text-[9px]">
+            {viewerActive ? 'Pinch to zoom · drag to pan' : 'Pinch to zoom'}
           </span>
         </div>
       ) : null}

@@ -502,7 +502,7 @@ export function SitePlanPanel() {
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px]">
       <div
         className={cn(
-          'viz-frame site-plan-frame relative min-h-[420px] w-full overflow-hidden lg:min-h-0 lg:h-full',
+          'viz-frame site-plan-frame relative min-h-[min(62vh,520px)] w-full overflow-hidden sm:min-h-[420px] lg:min-h-0 lg:h-full',
           pulseCriticalPath && 'viz-frame--pulse',
         )}
       >
@@ -544,7 +544,7 @@ export function SitePlanPanel() {
           </p>
           <div className="flex items-center gap-2">
             {selectedZone && (
-              <span className="hidden text-[10px] font-semibold text-slate-500 sm:inline">
+              <span className="inline-flex max-w-[11rem] items-center truncate rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-800 ring-1 ring-sky-200/80 sm:max-w-none">
                 Selected · {selectedZone.name}
               </span>
             )}
@@ -765,10 +765,10 @@ export function SitePlanPanel() {
                     </p>
                     <p className="text-[10px] text-white/60">
                       {show3d
-                        ? 'Orbit · pan · scroll zoom · Escape to exit'
+                        ? 'Orbit · pan · pinch zoom · tap × to exit'
                         : surveyOrthoSrc || hasCapture
-                          ? 'Scroll zoom · drag pan · Escape to exit'
-                          : 'Escape to exit'}
+                          ? 'Pinch zoom · drag pan · tap × to exit'
+                          : 'Tap × to exit'}
                     </p>
                   </div>
                   <button

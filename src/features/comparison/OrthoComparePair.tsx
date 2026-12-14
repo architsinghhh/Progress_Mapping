@@ -6,6 +6,7 @@ import {
   useViewerInteraction,
   useViewerReset,
 } from '@/shared/ui/ViewerInteractionGate'
+import { usePinchZoom } from '@/shared/lib/usePinchZoom'
 
 type StillState = {
   src: string | null
@@ -120,9 +121,11 @@ function ZoomableStillPaneInner({
   state: StillState
   label?: string
 }) {
-  const { allowInteract, active: viewerActive } = useViewerInteraction()
+  const { allowInteract, active: viewerActive, activate } = useViewerInteraction()
   const allowInteractRef = useRef(allowInteract)
   allowInteractRef.current = allowInteract
+  const activateRef = useRef(activate)
+  activateRef.current = activate
   const hostRef = useRef<HTMLDivElement>(null)
   const [scale, setScale] = useState(BASE_SCALE)
   const [tx, setTx] = useState(0)
@@ -167,9 +170,37 @@ function ZoomableStillPaneInner({
     return () => host.removeEventListener('wheel', onWheel)
   }, [])
 
+  const pinchActiveRef = useRef(false)
+  usePinchZoom(hostRef, {
+    enabled: () => true,
+    onPinchStart: () => {
+      activateRef.current()
+      pinchActiveRef.current = true
+      dragging.current = false
+    },
+    onPinchEnd: () => {
+      pinchActiveRef.current = false
+    },
+    onPinch: ({ factor, clientX, clientY }) => {
+      const host = hostRef.current
+      if (!host) return
+      const rect = host.getBoundingClientRect()
+      const mx = clientX - rect.left - rect.width / 2
+      const my = clientY - rect.top - rect.height / 2
+      const { scale: s0, tx: tx0, ty: ty0 } = transformRef.current
+      const s1 = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, s0 * factor))
+      if (s1 === s0) return
+      const k = s1 / s0
+      setScale(s1)
+      setTx(mx - k * (mx - tx0))
+      setTy(my - k * (my - ty0))
+    },
+  })
+
   const onPointerDown = useCallback(
     (e: ReactPointerEvent) => {
       if (e.button !== 0) return
+      if (pinchActiveRef.current) return
       if (!allowInteract()) return
       dragging.current = true
       last.current = { x: e.clientX, y: e.clientY }
@@ -179,7 +210,7 @@ function ZoomableStillPaneInner({
   )
 
   const onPointerMove = useCallback((e: ReactPointerEvent) => {
-    if (!dragging.current) return
+    if (!dragging.current || pinchActiveRef.current) return
     const dx = e.clientX - last.current.x
     const dy = e.clientY - last.current.y
     last.current = { x: e.clientX, y: e.clientY }
@@ -200,6 +231,7 @@ function ZoomableStillPaneInner({
       )}
       style={{
         cursor: !viewerActive ? 'default' : dragging.current ? 'grabbing' : 'grab',
+        touchAction: viewerActive ? 'none' : 'pan-y',
       }}
       data-lenis-prevent={viewerActive ? true : undefined}
       onPointerDown={onPointerDown}
@@ -229,7 +261,7 @@ function ZoomableStillPaneInner({
       ) : null}
       {state.src && !state.loading ? (
         <div className="pointer-events-none absolute right-2 bottom-2 z-10 rounded-md bg-slate-900/55 px-2 py-1 text-[10px] font-semibold text-white/90 backdrop-blur">
-          {viewerActive ? 'Scroll zoom · drag pan' : 'Double-click to zoom'}
+          {viewerActive ? 'Pinch zoom · drag pan' : 'Double-tap to zoom'}
         </div>
       ) : null}
     </div>

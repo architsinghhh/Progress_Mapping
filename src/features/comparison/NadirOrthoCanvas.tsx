@@ -584,7 +584,7 @@ function NadirOrthoCanvasInner({
       ) : null}
       {status === 'ready' && interactive ? (
         <div className="pointer-events-none absolute bottom-2 right-2 z-10 rounded bg-white/85 px-1.5 py-0.5 text-[9px] text-slate-500">
-          {viewerActive ? 'Scroll zoom · drag pan' : 'Double-click to zoom'}
+          {viewerActive ? 'Pinch zoom · drag pan' : 'Double-tap to zoom'}
         </div>
       ) : null}
     </div>

@@ -12,6 +12,7 @@ import {
   useViewerInteraction,
   useViewerReset,
 } from '@/shared/ui/ViewerInteractionGate'
+import { usePinchZoom } from '@/shared/lib/usePinchZoom'
 
 type ContentBox = { x: number; y: number; w: number; h: number }
 type View = { zoom: number; panX: number; panY: number }
@@ -112,7 +113,7 @@ type DemFitViewerProps = {
  * so nothing is trimmed (scroll zoom + drag pan).
  */
 function DemFitViewerInner({ src, className }: DemFitViewerProps) {
-  const { allowInteract, active } = useViewerInteraction()
+  const { allowInteract, active, activate } = useViewerInteraction()
   const outerRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const [natural, setNatural] = useState({ w: 0, h: 0 })
@@ -157,7 +158,8 @@ function DemFitViewerInner({ src, className }: DemFitViewerProps) {
       const aspect = content.w > 0 ? content.h / content.w : 9 / 16
       const ideal = Math.round(w * aspect)
       const maxH = Math.round(window.innerHeight * 0.88)
-      const nextH = Math.min(Math.max(ideal, 520), maxH)
+      const minH = w < 640 ? Math.min(ideal, Math.round(window.innerHeight * 0.55)) : 520
+      const nextH = Math.min(Math.max(ideal, minH), maxH)
       setFrameH(nextH)
       const host = hostRef.current
       if (host) setHostSize({ w: host.clientWidth || w, h: host.clientHeight || nextH })
@@ -199,11 +201,14 @@ function DemFitViewerInner({ src, className }: DemFitViewerProps) {
 
   useViewerReset(reset)
 
+  const allowInteractRef = useRef(allowInteract)
+  allowInteractRef.current = allowInteract
+
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
     const onWheel = (e: WheelEvent) => {
-      if (!allowInteract()) return
+      if (!allowInteractRef.current()) return
       e.preventDefault()
       e.stopPropagation()
       const intensity = e.deltaMode === 1 ? 0.045 : e.deltaMode === 2 ? 0.0025 : 0.0016
@@ -224,7 +229,39 @@ function DemFitViewerInner({ src, className }: DemFitViewerProps) {
     }
     host.addEventListener('wheel', onWheel, { passive: false })
     return () => host.removeEventListener('wheel', onWheel)
-  }, [allowInteract])
+  }, [])
+
+  const pinchActiveRef = useRef(false)
+  const activateRef = useRef(activate)
+  activateRef.current = activate
+  usePinchZoom(hostRef, {
+    enabled: () => true,
+    onPinchStart: () => {
+      activateRef.current()
+      pinchActiveRef.current = true
+      endPan()
+    },
+    onPinchEnd: () => {
+      pinchActiveRef.current = false
+    },
+    onPinch: ({ factor, clientX, clientY }) => {
+      const host = hostRef.current
+      if (!host) return
+      setView((prev) => {
+        const nextZoom = Math.min(8, Math.max(1, prev.zoom * factor))
+        if (nextZoom === prev.zoom) return prev
+        const rect = host.getBoundingClientRect()
+        const mx = clientX - rect.left - rect.width / 2
+        const my = clientY - rect.top - rect.height / 2
+        const k = nextZoom / prev.zoom
+        return {
+          zoom: nextZoom,
+          panX: mx - k * (mx - prev.panX),
+          panY: my - k * (my - prev.panY),
+        }
+      })
+    },
+  })
 
   useEffect(() => () => endPan(), [endPan])
 
@@ -232,6 +269,7 @@ function DemFitViewerInner({ src, className }: DemFitViewerProps) {
     (e: ReactPointerEvent) => {
       if (e.button !== 0) return
       if ((e.target as Element | null)?.closest?.('button')) return
+      if (pinchActiveRef.current) return
       if (!allowInteract()) return
       e.preventDefault()
       endPan()
@@ -239,7 +277,7 @@ function DemFitViewerInner({ src, className }: DemFitViewerProps) {
       setIsDragging(true)
       last.current = { x: e.clientX, y: e.clientY }
       const onMove = (ev: PointerEvent) => {
-        if (!dragging.current) return
+        if (!dragging.current || pinchActiveRef.current) return
         const dx = ev.clientX - last.current.x
         const dy = ev.clientY - last.current.y
         last.current = { x: ev.clientX, y: ev.clientY }
@@ -273,7 +311,7 @@ function DemFitViewerInner({ src, className }: DemFitViewerProps) {
         className="absolute inset-0 select-none overflow-hidden bg-[#0f172a]"
         style={{
           cursor: !active ? 'default' : isDragging ? 'grabbing' : 'grab',
-          touchAction: active ? 'none' : 'auto',
+          touchAction: active ? 'none' : 'pan-y',
         }}
         data-lenis-prevent={active ? true : undefined}
         onPointerDown={onPointerDown}

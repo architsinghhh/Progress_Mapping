@@ -6,6 +6,7 @@ import {
   useViewerInteraction,
   useViewerReset,
 } from '@/shared/ui/ViewerInteractionGate'
+import { usePinchZoom } from '@/shared/lib/usePinchZoom'
 import { cn } from '@/shared/lib/utils'
 import { aciToHex } from '@/features/site-plan/dxf/aciColors'
 import { expandLwpolylineEntity } from '@/features/site-plan/dxf/bulge'
@@ -132,9 +133,11 @@ function renderDxf(
 
 /** Canvas drawing viewer — pan, wheel-zoom (scoped), fit. */
 function DxfCanvasViewerInner({ src, className, reloadKey = 0 }: DxfCanvasViewerProps) {
-  const { allowInteract, active: viewerActive } = useViewerInteraction()
+  const { allowInteract, active: viewerActive, activate } = useViewerInteraction()
   const allowInteractRef = useRef(allowInteract)
   allowInteractRef.current = allowInteract
+  const activateRef = useRef(activate)
+  activateRef.current = activate
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [drawing, setDrawing] = useState<ParsedDxf | null>(null)
@@ -285,14 +288,31 @@ function DxfCanvasViewerInner({ src, className, reloadKey = 0 }: DxfCanvasViewer
     })
   }
 
+  const pinchActiveRef = useRef(false)
+  usePinchZoom(containerRef, {
+    enabled: () => Boolean(drawingRef.current),
+    onPinchStart: () => {
+      activateRef.current()
+      pinchActiveRef.current = true
+      dragging.current = false
+    },
+    onPinchEnd: () => {
+      pinchActiveRef.current = false
+    },
+    onPinch: ({ factor, clientX, clientY }) => {
+      zoomAt(clientX, clientY, factor)
+    },
+  })
+
   const onPointerDown = (e: React.PointerEvent) => {
+    if (pinchActiveRef.current) return
     if (!allowInteract()) return
     dragging.current = true
     last.current = { x: e.clientX, y: e.clientY }
     ;(e.target as HTMLElement).setPointerCapture?.(e.pointerId)
   }
   const onPointerMove = (e: React.PointerEvent) => {
-    if (!dragging.current) return
+    if (!dragging.current || pinchActiveRef.current) return
     const dx = e.clientX - last.current.x
     const dy = e.clientY - last.current.y
     last.current = { x: e.clientX, y: e.clientY }
@@ -307,7 +327,7 @@ function DxfCanvasViewerInner({ src, className, reloadKey = 0 }: DxfCanvasViewer
   }
 
   return (
-    <div className={cn('relative flex h-full min-h-[480px] flex-col gap-2', className)}>
+    <div className={cn('relative flex h-full min-h-[min(58vh,480px)] flex-col gap-2 sm:min-h-[480px]', className)}>
       <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
@@ -348,17 +368,19 @@ function DxfCanvasViewerInner({ src, className, reloadKey = 0 }: DxfCanvasViewer
         >
           <ZoomOut className="size-3.5" />
         </button>
-        <span className="ml-auto hidden text-[10px] font-medium text-slate-400 sm:inline">
-          {viewerActive ? 'Drag to pan · scroll to zoom' : 'Double-click drawing to control'}
+        <span className="ml-auto text-[10px] font-medium text-slate-400">
+          {viewerActive
+            ? 'Drag to pan · pinch or ± to zoom'
+            : 'Double-tap drawing to control'}
         </span>
       </div>
 
       <div
         ref={containerRef}
-        className="relative min-h-[480px] flex-1 overflow-hidden rounded-lg border border-slate-200 bg-white"
+        className="relative min-h-[min(52vh,420px)] flex-1 overflow-hidden rounded-lg border border-slate-200 bg-white sm:min-h-[480px]"
         style={{
           overscrollBehavior: 'contain',
-          touchAction: viewerActive ? 'none' : 'auto',
+          touchAction: viewerActive ? 'none' : 'pan-y',
         }}
         data-lenis-prevent={viewerActive ? true : undefined}
       >

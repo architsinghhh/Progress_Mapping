@@ -205,11 +205,19 @@ export function ViewerInteractionGate({
 
         {!active ? (
           <div className="viewer-interaction__badge" aria-hidden>
-            Double-click / double-tap to control
+            <span className="viewer-interaction__badge-desktop">
+              Double-click / double-tap to control
+            </span>
+            <span className="viewer-interaction__badge-mobile">Pinch to zoom · double-tap to pan</span>
           </div>
         ) : (
           <div className="viewer-interaction__badge is-live" aria-hidden>
-            Controls on · R reset · Esc to exit
+            <span className="viewer-interaction__badge-desktop">
+              Controls on · R reset · Esc to exit
+            </span>
+            <span className="viewer-interaction__badge-mobile">
+              Pinch to zoom · drag to pan · tap outside to exit
+            </span>
           </div>
         )}
 
@@ -217,8 +225,8 @@ export function ViewerInteractionGate({
           <div className="viewer-interaction__hint" role="status">
             <MousePointerClick className="size-4 shrink-0" />
             <span>
-              Double-click or double-tap this {label} to zoom and pan. Casual scrolling won&apos;t
-              change the view.
+              Pinch this {label} to zoom, or double-tap to pan. Casual scrolling won&apos;t change
+              the view.
             </span>
           </div>
         ) : null}

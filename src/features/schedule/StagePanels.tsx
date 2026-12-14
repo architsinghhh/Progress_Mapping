@@ -275,29 +275,32 @@ function SageGanttPanel() {
       }
       bodyClassName="flex max-h-[420px] flex-col gap-2 overflow-auto p-3"
     >
-      <div className="relative mb-1 ml-[8.5rem] h-4">
-        {SAGE_GANTT_META.yearMarks.map((m) => (
-          <span
-            key={m.label}
-            className="absolute top-0 -translate-x-1/2 text-[9px] font-bold tracking-wide text-slate-400 uppercase"
-            style={{ left: `${m.pct}%` }}
-          >
-            {m.label}
-          </span>
-        ))}
+      <div className="gantt-year-rail mb-1">
+        <div className="gantt-year-rail__spacer" aria-hidden />
+        <div className="gantt-year-rail__track">
+          {SAGE_GANTT_META.yearMarks.map((m) => (
+            <span
+              key={m.label}
+              className="gantt-year-rail__mark"
+              style={{ left: `${m.pct}%` }}
+            >
+              {m.label}
+            </span>
+          ))}
+        </div>
       </div>
       {SAGE_GANTT_ROWS.map((row) => {
         const status = scheduleStatusFromProgress(row.progress, row.startIso, row.endIso)
         const color = SCHEDULE_COLORS[status]
         return (
-          <div key={row.id} className="flex items-center gap-2">
+          <div key={row.id} className="gantt-row flex items-center gap-2">
             <div
-              className="w-[8.25rem] shrink-0 truncate text-[11px] font-semibold text-slate-700"
+              className="gantt-row__label w-[8.25rem] shrink-0 truncate text-[11px] font-semibold text-slate-700"
               title={row.label}
             >
               {row.label}
             </div>
-            <div className="relative h-7 flex-1 rounded-md bg-slate-100/80">
+            <div className="relative h-7 min-w-0 flex-1 rounded-md bg-slate-100/80">
               <div
                 className="absolute top-1 bottom-1 overflow-hidden rounded-md"
                 style={{

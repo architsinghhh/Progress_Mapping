@@ -282,10 +282,17 @@ body {
 
 @media (max-width: 800px) {
   .topbar-pinned__inner {
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
   }
   .topbar-pinned__project {
-    display: none;
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .topbar-pinned__timeline {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
 }
 
@@ -301,9 +308,12 @@ body {
   font-size: 0.78rem;
   font-weight: 800;
   color: #0f172a;
-  white-space: nowrap;
+  white-space: normal;
   overflow: hidden;
-  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.15;
 }
 
 .topbar-pinned__stage {
@@ -1402,6 +1412,19 @@ button.portfolio-stat:focus-visible {
 .viewer-interaction__badge.is-live {
   border-color: rgba(14, 165, 233, 0.45);
   background: rgba(3, 105, 161, 0.72);
+}
+
+.viewer-interaction__badge-mobile {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .viewer-interaction__badge-desktop {
+    display: none;
+  }
+  .viewer-interaction__badge-mobile {
+    display: inline;
+  }
 }
 
 .viewer-interaction__hint {
@@ -3130,8 +3153,33 @@ button.portfolio-stat:focus-visible {
   }
 
   .topbar h1 {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.1rem;
     font-size: clamp(0.98rem, 4.2vw, 1.2rem);
     overflow-wrap: anywhere;
+    line-height: 1.2;
+  }
+
+  .topbar-project-name {
+    display: block;
+    max-width: min(72vw, 18rem);
+    white-space: normal;
+  }
+
+  .topbar-project-type {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #2563eb;
+  }
+
+  .topbar-project-switch {
+    max-width: min(78vw, 20rem);
+    align-items: flex-start;
   }
 
   .topbar__actions {
@@ -3140,7 +3188,13 @@ button.portfolio-stat:focus-visible {
   }
 
   .topbar__timeline {
-    margin-top: 0.35rem;
+    margin-top: 0.55rem;
+    padding-top: 0.45rem;
+    border-top: 1px solid rgba(148, 163, 184, 0.28);
+  }
+
+  .site-plan-frame {
+    min-height: min(62vh, 520px);
   }
 
   .compare-frame,
@@ -3787,12 +3841,33 @@ button.schedule-legend__item.is-active {
 
 @media (max-width: 720px) {
   .timelapse__steps {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    row-gap: 0.85rem;
+    grid-template-columns: repeat(var(--timelapse-n, 3), minmax(4.5rem, 1fr));
+    gap: 0.45rem;
+    overflow-x: auto;
+    padding-bottom: 0.15rem;
+    -webkit-overflow-scrolling: touch;
   }
 
   .timelapse__rail {
     display: none;
+  }
+
+  .timelapse__step-btn {
+    min-height: 2.75rem;
+    padding: 0.25rem 0.15rem;
+  }
+
+  .timelapse__dot {
+    width: 0.95rem;
+    height: 0.95rem;
+  }
+
+  .timelapse__step-date {
+    font-size: 0.62rem;
+  }
+
+  .timelapse__controls {
+    gap: 0.65rem;
   }
 }
 
@@ -3840,6 +3915,90 @@ button.schedule-legend__item.is-active {
 .site-plan-frame {
   background: #d6d0c2;
   min-height: 420px;
+}
+
+.gantt-year-rail {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  min-height: 1.1rem;
+}
+
+.gantt-year-rail__spacer {
+  width: 8.25rem;
+  flex-shrink: 0;
+}
+
+.gantt-year-rail__track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 1rem;
+}
+
+.gantt-year-rail__mark {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  white-space: nowrap;
+  max-width: 3.2rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+  .gantt-year-rail {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.25rem;
+  }
+
+  .gantt-year-rail__spacer {
+    display: none;
+  }
+
+  .gantt-year-rail__track {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.35rem;
+    height: auto;
+    overflow-x: auto;
+    padding-bottom: 0.15rem;
+  }
+
+  .gantt-year-rail__mark {
+    position: static;
+    transform: none;
+    flex: 1 1 0;
+    max-width: none;
+    text-align: center;
+    font-size: 0.62rem;
+    padding: 0.2rem 0.35rem;
+    border-radius: 0.4rem;
+    background: rgba(241, 245, 249, 0.95);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+  }
+
+  .gantt-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.35rem;
+  }
+
+  .gantt-row__label {
+    width: 100% !important;
+  }
+}
+
+.topbar-project-type {
+  margin-left: 0.35rem;
+  color: #2563eb;
+  font-weight: 700;
 }
 
 .viz-caption {
