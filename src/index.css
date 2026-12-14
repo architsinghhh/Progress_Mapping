@@ -16,10 +16,10 @@
   --color-coral: #dc2626;
   --color-amber: #d97706;
 
-  /* Schedule: Behind red · On time blue · Ahead orange · Completed green · Not started slate */
+  /* Schedule: Behind red · On time blue · Ahead yellow · Completed green · Not started slate */
   --color-sched-behind: #dc2626;
   --color-sched-on-track: #2563eb;
-  --color-sched-ahead: #ea580c;
+  --color-sched-ahead: #ca8a04;
   --color-sched-completed: #16a34a;
   --color-sched-not-started: #94a3b8;
 }
@@ -3002,7 +3002,7 @@ button.portfolio-stat:focus-visible {
   color: #92400e;
 }
 
-/* ── Status badges (Behind=red · On time=blue · Ahead=orange · Done=green) ── */
+/* ── Status badges (Behind=red · On time=blue · Ahead=yellow · Done=green) ── */
 
 .status-badge {
   display: inline-flex;
@@ -3037,9 +3037,9 @@ button.portfolio-stat:focus-visible {
 }
 
 .status-ahead {
-  color: #c2410c;
-  background: rgba(234, 88, 12, 0.12);
-  border-color: rgba(234, 88, 12, 0.35);
+  color: #a16207;
+  background: rgba(250, 204, 21, 0.18);
+  border-color: rgba(202, 138, 4, 0.45);
 }
 
 .status-completed {

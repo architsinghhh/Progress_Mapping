@@ -9,14 +9,14 @@ export function cn(...inputs: ClassValue[]) {
  * App-wide schedule colors (do not invent local alternatives):
  * Behind / delay → red
  * On time (in progress) → blue
- * Ahead of schedule → orange (distinct from completed / not started)
+ * Ahead of schedule → yellow/amber (distinct from behind red)
  * Completed → green
  * Not started → muted slate
  */
 export const SCHEDULE_COLORS: Record<ScheduleStatus, string> = {
   behind: '#dc2626',
   on_track: '#2563eb',
-  ahead: '#ea580c',
+  ahead: '#ca8a04',
   completed: '#16a34a',
   not_started: '#94a3b8',
 }
@@ -71,7 +71,7 @@ export function statusTone(status: ScheduleStatus): string {
     case 'on_track':
       return 'text-blue-700 bg-blue-500/10 border-blue-500/30'
     case 'ahead':
-      return 'text-orange-800 bg-orange-500/10 border-orange-500/30'
+      return 'text-yellow-800 bg-yellow-400/15 border-yellow-500/40'
     case 'completed':
       return 'text-green-800 bg-green-500/10 border-green-500/30'
     case 'not_started':
