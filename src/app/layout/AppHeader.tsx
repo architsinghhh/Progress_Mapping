@@ -82,7 +82,7 @@ export function AppHeader() {
               />
 
               <div className="topbar-brand__copy">
-                <p className="badge">Progress Intelligence</p>
+                <p className="badge">Ajnhawk · Progress Mapping</p>
                 <div className="relative" ref={menuRef}>
                   <button
                     type="button"

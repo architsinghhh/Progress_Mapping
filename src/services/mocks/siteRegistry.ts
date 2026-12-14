@@ -55,14 +55,15 @@ export const builders: Builder[] = [
   {
     id: 'bld_suryam',
     name: 'Suryam Developers',
-    region: 'Ahmedabad',
+    region: 'Ahmedabad · live survey packages',
     siteCount: 2,
   },
   {
     id: 'bld_horizon',
     name: 'Horizon Developers Pvt. Ltd.',
-    region: 'Pune · Mumbai corridor · demo sites',
+    region: 'Pune · Mumbai corridor',
     siteCount: 3,
+    illustrative: true,
   },
 ]
 
@@ -86,6 +87,7 @@ const riversideProject: Project = {
   remark: 'Cinema wing + rooftop Fun Zone dragging soft-open',
   coverTone: 'ember',
   hasSiteCapture: false,
+  illustrative: true,
 }
 
 const lakeviewProject: Project = {
@@ -108,6 +110,7 @@ const lakeviewProject: Project = {
   remark: 'Tower South pad sink · OC EV change order mid-slab',
   coverTone: 'forest',
   hasSiteCapture: false,
+  illustrative: true,
 }
 
 const riversideZones: Zone[] = [

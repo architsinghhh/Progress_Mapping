@@ -30,6 +30,11 @@ export interface Builder {
   name: string
   region: string
   siteCount: number
+  /**
+   * Mock / procedural portfolio — badge as illustrative so live survey builders
+   * (e.g. Suryam) stay the clear first click.
+   */
+  illustrative?: boolean
 }
 
 export interface Project {
@@ -54,6 +59,11 @@ export interface Project {
   coverTone: 'sky' | 'ember' | 'forest' | 'slate'
   /** True only when this site has real Drive GLB / ortho capture (Greenfield in the demo). */
   hasSiteCapture: boolean
+  /**
+   * Mock / SVG plan site — show “Illustrative demo” on the portfolio card.
+   * Live survey packages (Sage, By the Waters) leave this unset.
+   */
+  illustrative?: boolean
   /**
    * Optional public URL to a site-status workbook (Sheet2 = home zones).
    * When set, opening the project loads zones from Excel instead of hardcoded mocks.

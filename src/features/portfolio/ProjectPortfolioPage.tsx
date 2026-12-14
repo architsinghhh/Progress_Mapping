@@ -20,10 +20,22 @@ import {
 } from '@/features/auth/projectAccess'
 import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
 import { AppBrandFooter } from '@/shared/ui/AppBrandFooter'
+import {
+  AJNHAWK_COMPANY_NAME,
+  AJNHAWK_PORTFOLIO_LEAD,
+  AJNHAWK_PRODUCT_NAME,
+} from '@/shared/lib/branding'
 import { formatDate, cn, statusLabel, statusColor } from '@/shared/lib/utils'
 import type { Builder, Project, ScheduleStatus } from '@/entities/types'
 import { StatusBadge } from '@/shared/ui/StatusBadge'
 import { ScheduleLegend } from '@/shared/ui/ScheduleLegend'
+
+function projectDemoBadge(project: Project): { label: string; tone: 'live' | 'demo' } | null {
+  if (project.illustrative) return { label: 'Illustrative demo', tone: 'demo' }
+  if (project.excelSource) return { label: 'Live survey', tone: 'live' }
+  if (project.hasSiteCapture) return { label: 'Pilot capture', tone: 'live' }
+  return { label: 'Live survey', tone: 'live' }
+}
 
 function typeLabel(t: Project['type']) {
   const map: Record<Project['type'], string> = {
@@ -55,25 +67,32 @@ function BuilderCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45, delay: 0.08 + index * 0.07 }}
       onClick={onOpen}
-      className="project-card"
+      className={cn('project-card', builder.illustrative && 'project-card--demo')}
     >
       <div className="project-card__top">
         <span className="project-card__type">Builder</span>
-        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-          {projectCount} site{projectCount === 1 ? '' : 's'}
-        </span>
+        <div className="project-card__badges">
+          {builder.illustrative ? (
+            <span className="project-card__pill project-card__pill--demo">Illustrative</span>
+          ) : (
+            <span className="project-card__pill project-card__pill--live">Live survey</span>
+          )}
+          <span className="project-card__pill project-card__pill--muted">
+            {projectCount} site{projectCount === 1 ? '' : 's'}
+          </span>
+        </div>
       </div>
       <h2 className="project-card__title">{builder.name}</h2>
       <p className="project-card__headline">{builder.region}</p>
       <div className="project-card__meta">
         <span>
-          <FolderKanban className="size-3.5" />
-          Projects / {builder.name}
+          <FolderKanban className="size-3.5 shrink-0" />
+          <span className="min-w-0 break-words">Projects / {builder.name}</span>
         </span>
       </div>
       <div className="project-card__cta">
         View projects
-        <ArrowUpRight className="size-4" />
+        <ArrowUpRight className="size-4 shrink-0" />
       </div>
     </motion.button>
   )
@@ -89,6 +108,7 @@ function ProjectCard({
   onOpen: () => void
 }) {
   const accent = statusColor(project.scheduleStatus)
+  const demoBadge = projectDemoBadge(project)
 
   return (
     <motion.button
@@ -98,7 +118,11 @@ function ProjectCard({
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45, delay: 0.08 + index * 0.07 }}
       onClick={onOpen}
-      className={cn('project-card', `project-card--status-${project.scheduleStatus}`)}
+      className={cn(
+        'project-card',
+        `project-card--status-${project.scheduleStatus}`,
+        project.illustrative && 'project-card--demo',
+      )}
       style={
         {
           ['--project-status' as string]: accent,
@@ -114,7 +138,19 @@ function ProjectCard({
       />
       <div className="project-card__top">
         <span className="project-card__type">{typeLabel(project.type)}</span>
-        <StatusBadge status={project.scheduleStatus} remark={project.remark} />
+        <div className="project-card__badges">
+          {demoBadge ? (
+            <span
+              className={cn(
+                'project-card__pill',
+                demoBadge.tone === 'demo' ? 'project-card__pill--demo' : 'project-card__pill--live',
+              )}
+            >
+              {demoBadge.label}
+            </span>
+          ) : null}
+          <StatusBadge status={project.scheduleStatus} remark={project.remark} />
+        </div>
       </div>
 
       <h2 className="project-card__title">{project.name}</h2>
@@ -122,15 +158,15 @@ function ProjectCard({
 
       <div className="project-card__meta">
         <span>
-          <MapPin className="size-3.5" />
-          {project.location}
+          <MapPin className="size-3.5 shrink-0" />
+          <span className="min-w-0 break-words">{project.location}</span>
         </span>
         <span>
-          <Layers className="size-3.5" />
+          <Layers className="size-3.5 shrink-0" />
           {project.zoneCount} zones
         </span>
         <span>
-          <CalendarDays className="size-3.5" />
+          <CalendarDays className="size-3.5 shrink-0" />
           Survey {formatDate(project.lastSurveyDate)}
         </span>
       </div>
@@ -177,10 +213,10 @@ export function ProjectPortfolioPage() {
     void loadPortfolio()
   }, [loadPortfolio])
 
-  const visibleBuilders = useMemo(
-    () => filterAllowedBuilders(builders, user, bypass),
-    [builders, user, bypass],
-  )
+  const visibleBuilders = useMemo(() => {
+    const list = filterAllowedBuilders(builders, user, bypass)
+    return [...list].sort((a, b) => Number(Boolean(a.illustrative)) - Number(Boolean(b.illustrative)))
+  }, [builders, user, bypass])
   const visibleProjects = useMemo(
     () => filterAllowedProjects(projects, user, bypass),
     [projects, user, bypass],
@@ -197,8 +233,14 @@ export function ProjectPortfolioPage() {
   }, [visibleProjects, builderId])
 
   const filtered = useMemo(() => {
-    if (filter === 'all') return builderProjects
-    return builderProjects.filter((p) => p.scheduleStatus === filter)
+    const list =
+      filter === 'all'
+        ? builderProjects
+        : builderProjects.filter((p) => p.scheduleStatus === filter)
+    // Live survey packages first; illustrative demos after.
+    return [...list].sort(
+      (a, b) => Number(Boolean(a.illustrative)) - Number(Boolean(b.illustrative)),
+    )
   }, [builderProjects, filter])
 
   const avgProgress = builderProjects.length
@@ -223,9 +265,10 @@ export function ProjectPortfolioPage() {
       <div className="app-content relative z-[1] flex min-h-screen flex-col">
         <header className="portfolio-hero">
           <div className="portfolio-hero__brand">
-            <AjnhawkLogo size="lg" />
-            <div>
-              <p className="badge">Progress Intelligence</p>
+            <AjnhawkLogo size="lg" className="portfolio-hero__logo" />
+            <div className="min-w-0">
+              <p className="portfolio-hero__brand-name">{AJNHAWK_COMPANY_NAME}</p>
+              <p className="badge">{AJNHAWK_PRODUCT_NAME}</p>
               <h1 className="portfolio-hero__title">
                 {showBuilders
                   ? 'Builders'
@@ -233,8 +276,10 @@ export function ProjectPortfolioPage() {
               </h1>
               <p className="portfolio-hero__sub">
                 {showBuilders
-                  ? 'Choose a builder to open their project sites — assets live under Projects / Builder / Site.'
-                  : 'Choose a project site to open its progress workspace — analysis, drawings, and 3D stay scoped to that site.'}
+                  ? AJNHAWK_PORTFOLIO_LEAD
+                  : activeBuilder?.illustrative
+                    ? 'Illustrative demo sites — mock plans for product walkthroughs. Prefer Suryam for live survey stills.'
+                    : 'Live survey packages — ortho, DEM, drawings, and 3D scoped to this builder.'}
               </p>
             </div>
           </div>

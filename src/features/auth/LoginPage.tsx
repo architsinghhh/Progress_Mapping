@@ -3,7 +3,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { KeyRound, Sparkles, X } from 'lucide-react'
 import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
-import { AJNHAWK_TAGLINE } from '@/shared/lib/branding'
+import { AJNHAWK_COMPANY_NAME, AJNHAWK_PRODUCT_NAME, AJNHAWK_TAGLINE } from '@/shared/lib/branding'
 import { useAuth } from '@/features/auth/AuthContext'
 
 const DEMO_USER = 'ajnhawk'
@@ -82,6 +82,7 @@ export function LoginPage() {
         >
           {/* Logo artwork already includes the Ajnhawk wordmark — no second label. */}
           <AjnhawkLogo size="lg" className="login-brand__logo" />
+          <p className="login-brand__company">{AJNHAWK_COMPANY_NAME}</p>
           <h1 className="login-brand__title">
             Construction
             <span>progress,</span>
@@ -97,7 +98,7 @@ export function LoginPage() {
           transition={{ duration: 0.55, delay: 0.1, ease }}
         >
           <div className="login-panel__head">
-            <p className="login-panel__eyebrow">Progress Mapping</p>
+            <p className="login-panel__eyebrow">{AJNHAWK_PRODUCT_NAME}</p>
             <h2>Sign in</h2>
             <p>Enter with your email or ID. Access is invite-only.</p>
           </div>

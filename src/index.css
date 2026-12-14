@@ -508,23 +508,39 @@ body {
   display: flex;
   align-items: flex-start;
   gap: 1.15rem;
-  max-width: 40rem;
+  max-width: 42rem;
+  min-width: 0;
+}
+
+.portfolio-hero__logo {
+  flex-shrink: 0;
+}
+
+.portfolio-hero__brand-name {
+  margin: 0 0 0.2rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 3.5vw, 1.85rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  color: #0f172a;
 }
 
 .portfolio-hero__title {
   margin: 0.45rem 0 0.35rem;
   font-family: var(--font-display);
-  font-size: clamp(1.65rem, 3.2vw, 2.35rem);
+  font-size: clamp(1.35rem, 3vw, 2.05rem);
   font-weight: 800;
   letter-spacing: -0.035em;
-  line-height: 1.1;
+  line-height: 1.15;
   color: #0f172a;
+  overflow-wrap: anywhere;
 }
 
 .portfolio-hero__sub {
   margin: 0;
-  max-width: 34rem;
-  font-size: 0.92rem;
+  max-width: 36rem;
+  font-size: clamp(0.82rem, 2.4vw, 0.92rem);
   line-height: 1.55;
   color: #64748b;
 }
@@ -627,9 +643,54 @@ body {
 
 .project-card__top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+}
+
+.project-card__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.project-card__pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 0.45rem;
+  padding: 0.22rem 0.5rem;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.project-card__pill--live {
+  border: 1px solid rgba(13, 148, 136, 0.35);
+  background: rgba(204, 251, 241, 0.85);
+  color: #0f766e;
+}
+
+.project-card__pill--demo {
+  border: 1px solid rgba(148, 163, 184, 0.45);
+  background: rgba(241, 245, 249, 0.95);
+  color: #475569;
+}
+
+.project-card__pill--muted {
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: #f8fafc;
+  color: #64748b;
+}
+
+.project-card--demo {
+  opacity: 0.98;
 }
 
 .project-card__type {
@@ -644,20 +705,22 @@ body {
   position: relative;
   margin: 0;
   font-family: var(--font-display);
-  font-size: 1.28rem;
+  font-size: clamp(1.08rem, 2.8vw, 1.28rem);
   font-weight: 800;
   letter-spacing: -0.03em;
   color: #0f172a;
-  line-height: 1.2;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .project-card__headline {
   position: relative;
   margin: 0;
-  font-size: 0.84rem;
+  font-size: clamp(0.78rem, 2.2vw, 0.84rem);
   line-height: 1.45;
   color: #64748b;
   min-height: 2.4em;
+  overflow-wrap: anywhere;
 }
 
 .project-card__meta {
@@ -674,6 +737,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
+  max-width: 100%;
 }
 
 .project-card__progress {
@@ -2022,6 +2086,16 @@ body {
   max-width: 14rem;
 }
 
+.login-brand__company {
+  margin: 0.35rem 0 0.65rem;
+  font-family: Outfit, system-ui, sans-serif;
+  font-size: clamp(1.35rem, 3.8vw, 1.75rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  color: var(--login-ink);
+}
+
 .login-brand__eyebrow {
   margin: 0 0 0.75rem;
   font-family: Outfit, system-ui, sans-serif;
@@ -2036,7 +2110,7 @@ body {
   margin: 0;
   max-width: 11ch;
   font-family: Outfit, system-ui, sans-serif;
-  font-size: clamp(2.4rem, 5.6vw, 4.1rem);
+  font-size: clamp(2rem, 5.2vw, 4.1rem);
   font-weight: 800;
   line-height: 0.98;
   letter-spacing: -0.035em;
@@ -2435,6 +2509,11 @@ body {
 
   .login-brand__title {
     max-width: 14ch;
+    font-size: clamp(1.85rem, 8vw, 2.6rem);
+  }
+
+  .login-brand__company {
+    font-size: clamp(1.2rem, 5vw, 1.5rem);
   }
 
   .login-shell__spark {
@@ -2442,6 +2521,99 @@ body {
     bottom: 6%;
     width: 140px;
     opacity: 0.7;
+  }
+}
+
+/* ── Mobile readability (portfolio, shell, compare) ───────────────────────── */
+
+@media (max-width: 720px) {
+  .portfolio-hero {
+    margin-top: 0.75rem;
+    padding: 1rem 1rem 0;
+    gap: 1rem;
+  }
+
+  .portfolio-hero__brand {
+    gap: 0.85rem;
+    width: 100%;
+  }
+
+  .portfolio-hero__stats {
+    width: 100%;
+  }
+
+  .portfolio-stat {
+    flex: 1 1 calc(50% - 0.4rem);
+    min-width: 0;
+  }
+
+  .project-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .chip-row {
+    width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    padding-bottom: 0.25rem;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .topbar {
+    margin: 0.65rem 0.65rem 0;
+    padding: 0.75rem 0.85rem;
+  }
+
+  .topbar-brand__copy {
+    min-width: 0;
+  }
+
+  .topbar h1 {
+    font-size: clamp(0.98rem, 4.2vw, 1.2rem);
+    overflow-wrap: anywhere;
+  }
+
+  .topbar__actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .compare-tag {
+    font-size: 0.58rem;
+    padding: 0.22rem 0.45rem;
+    max-width: min(42vw, 9.5rem);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .floor-table-filters {
+    width: 100%;
+  }
+
+  .floor-table-filter {
+    font-size: 0.65rem;
+  }
+
+  .workspace-drawer {
+    width: min(18.25rem, calc(100vw - 0.8rem));
+  }
+}
+
+@media (max-width: 420px) {
+  .portfolio-hero__brand {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .portfolio-stat {
+    flex: 1 1 100%;
+  }
+
+  .login-demo-toast {
+    left: 0.75rem;
+    right: 0.75rem;
+    width: auto;
   }
 }
 
