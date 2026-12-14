@@ -361,13 +361,18 @@ export function OrthoStill(props: OrthoStillProps) {
   if (props.interactive === false || props.skipGate) {
     return <OrthoStillInner {...props} interactive={props.interactive !== false} />
   }
+  // Gate always adds `relative`; nesting absolute+relative collapses height (img h=0).
+  // Fill the frame with an outer absolute shell, then size the gate to 100%.
   return (
-    <ViewerInteractionGate
-      label="survey view"
-      className={fill === 'relative' ? 'relative h-full min-h-0 w-full' : 'absolute inset-0'}
+    <div
+      className={
+        fill === 'relative' ? 'relative h-full min-h-0 w-full' : 'absolute inset-0 min-h-0 min-w-0'
+      }
     >
-      <OrthoStillInner {...props} />
-    </ViewerInteractionGate>
+      <ViewerInteractionGate label="survey view" className="h-full w-full">
+        <OrthoStillInner {...props} fill="relative" />
+      </ViewerInteractionGate>
+    </div>
   )
 }
 
