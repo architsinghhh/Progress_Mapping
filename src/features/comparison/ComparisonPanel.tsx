@@ -21,6 +21,7 @@ import {
 import { OrthoStillSideBySide, OrthoStillSlider } from '@/features/comparison/OrthoStillPair'
 import { modelStageForMission } from '@/entities/constructionStages'
 import type { Project } from '@/entities/types'
+import { preloadImages } from '@/shared/lib/preloadImage'
 
 type SurveyMode = Exclude<ComparisonMode, 'floor'>
 type ViewLayout = 'slider' | 'side'
@@ -199,6 +200,12 @@ export function ComparisonPanel() {
 
   const surveyMode: SurveyMode = comparisonMode === 'dem' ? 'dem' : 'ortho'
   const useDemStills = (hasCapture || surveyDems) && surveyMode === 'dem'
+
+  // Then/Now pulls two survey rasters — warm them as soon as dates are known.
+  useEffect(() => {
+    if (surveyMode === 'dem') preloadImages([thenDemSrc, nowDemSrc])
+    else preloadImages([thenOrthoSrc, nowOrthoSrc])
+  }, [surveyMode, thenOrthoSrc, nowOrthoSrc, thenDemSrc, nowDemSrc])
 
   const labels = useMemo(() => {
     const thenL = thenMission?.label ?? 'Then'

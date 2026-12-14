@@ -13,6 +13,7 @@ import {
   useViewerInteraction,
   useViewerReset,
 } from '@/shared/ui/ViewerInteractionGate'
+import { getCachedImageAspect, preloadImage } from '@/shared/lib/preloadImage'
 
 const FIT_SCALE = 1
 /** Default: cannot zoom out past fit-to-frame. */
@@ -40,27 +41,33 @@ type Transform = { scale: number; tx: number; ty: number }
 
 const identity: Transform = { scale: FIT_SCALE, tx: 0, ty: 0 }
 
-/** Load natural width/height for aspect-fit framing. */
+/** Load natural width/height for aspect-fit framing (shared preload cache). */
 export function useImageAspect(src: string | null): number | null {
-  const [aspect, setAspect] = useState<number | null>(null)
+  const [aspect, setAspect] = useState<number | null>(() =>
+    src ? getCachedImageAspect(src) : null,
+  )
 
   useEffect(() => {
     if (!src) {
       setAspect(null)
       return
     }
+    const cached = getCachedImageAspect(src)
+    if (cached != null) {
+      setAspect(cached)
+      return
+    }
     let alive = true
-    const img = new Image()
-    img.onload = () => {
-      if (!alive) return
-      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
-        setAspect(img.naturalWidth / img.naturalHeight)
-      }
-    }
-    img.onerror = () => {
-      if (alive) setAspect(null)
-    }
-    img.src = src
+    void preloadImage(src)
+      .then((img) => {
+        if (!alive) return
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          setAspect(img.naturalWidth / img.naturalHeight)
+        }
+      })
+      .catch(() => {
+        if (alive) setAspect(null)
+      })
     return () => {
       alive = false
     }
@@ -406,17 +413,83 @@ export function OrthoStillSlider({
   onSliderPosition?: (pct: number) => void
 }) {
   const [t, setT] = useState<Transform>(identity)
+  const tRef = useRef(t)
+  tRef.current = t
   const thenAspect = useImageAspect(thenSrc)
   const nowAspect = useImageAspect(nowSrc)
-  // Use the wider aspect so both dates fit without cropping.
   const aspect =
     thenAspect && nowAspect ? Math.max(thenAspect, nowAspect) : (thenAspect ?? nowAspect)
   const trackRef = useRef<HTMLDivElement>(null)
-  const draggingRef = useRef(false)
+  const sliderDragging = useRef(false)
+  const panDragging = useRef(false)
+  const last = useRef({ x: 0, y: 0 })
+  const [nowReady, setNowReady] = useState(false)
+  const [thenReady, setThenReady] = useState(false)
+  const [nowError, setNowError] = useState(false)
+  const [thenError, setThenError] = useState(false)
 
   useEffect(() => {
     setT(identity)
   }, [thenSrc, nowSrc])
+
+  useEffect(() => {
+    setNowReady(false)
+    setNowError(false)
+    if (!nowSrc) return
+    let alive = true
+    void preloadImage(nowSrc)
+      .then(() => {
+        if (alive) setNowReady(true)
+      })
+      .catch(() => {
+        if (alive) setNowError(true)
+      })
+    return () => {
+      alive = false
+    }
+  }, [nowSrc])
+
+  useEffect(() => {
+    setThenReady(false)
+    setThenError(false)
+    if (!thenSrc) return
+    let alive = true
+    void preloadImage(thenSrc)
+      .then(() => {
+        if (alive) setThenReady(true)
+      })
+      .catch(() => {
+        if (alive) setThenError(true)
+      })
+    return () => {
+      alive = false
+    }
+  }, [thenSrc])
+
+  useEffect(() => {
+    const host = trackRef.current
+    if (!host) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      e.stopPropagation()
+      const rect = host.getBoundingClientRect()
+      const mx = e.clientX - rect.left - rect.width / 2
+      const my = e.clientY - rect.top - rect.height / 2
+      const { scale: s0, tx: tx0, ty: ty0 } = tRef.current
+      const intensity = e.deltaMode === 1 ? 0.045 : e.deltaMode === 2 ? 0.0025 : 0.0016
+      const factor = Math.exp(-e.deltaY * intensity)
+      const s1 = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, s0 * factor))
+      if (s1 === s0) return
+      const k = s1 / s0
+      setT({
+        scale: s1,
+        tx: mx - k * (mx - tx0),
+        ty: my - k * (my - ty0),
+      })
+    }
+    host.addEventListener('wheel', onWheel, { passive: false })
+    return () => host.removeEventListener('wheel', onWheel)
+  }, [])
 
   const moveSliderTo = (clientX: number) => {
     const el = trackRef.current
@@ -426,54 +499,106 @@ export function OrthoStillSlider({
     onSliderPosition(Math.min(98, Math.max(2, pct)))
   }
 
-  const endSliderDrag = () => {
-    draggingRef.current = false
-  }
-
   const resetView = () => setT({ ...identity })
+
+  const imgStyle = {
+    transform: `translate3d(${t.tx}px, ${t.ty}px, 0) scale(${t.scale})`,
+    willChange: 'transform' as const,
+  }
 
   return (
     <OrthoAspectFrame aspect={aspect}>
       <div
         ref={trackRef}
-        className="absolute inset-0 touch-none"
+        className="absolute inset-0 touch-none select-none bg-[#d6d0c2]"
+        data-lenis-prevent
+        style={{ cursor: panDragging.current ? 'grabbing' : 'grab' }}
         onPointerDown={(e) => {
-          if (e.button !== 0 || !onSliderPosition) return
+          if (e.button !== 0) return
           if ((e.target as Element | null)?.closest?.('button')) return
-          if (!(e.target as Element | null)?.closest?.('.compare-handle')) return
-          draggingRef.current = true
+          if ((e.target as Element | null)?.closest?.('.compare-handle')) {
+            if (!onSliderPosition) return
+            sliderDragging.current = true
+            e.currentTarget.setPointerCapture(e.pointerId)
+            moveSliderTo(e.clientX)
+            return
+          }
+          panDragging.current = true
+          last.current = { x: e.clientX, y: e.clientY }
           e.currentTarget.setPointerCapture(e.pointerId)
-          moveSliderTo(e.clientX)
         }}
         onPointerMove={(e) => {
-          if (!draggingRef.current) return
-          moveSliderTo(e.clientX)
+          if (sliderDragging.current) {
+            moveSliderTo(e.clientX)
+            return
+          }
+          if (!panDragging.current) return
+          const dx = e.clientX - last.current.x
+          const dy = e.clientY - last.current.y
+          last.current = { x: e.clientX, y: e.clientY }
+          setT((prev) => ({ ...prev, tx: prev.tx + dx, ty: prev.ty + dy }))
         }}
-        onPointerUp={endSliderDrag}
-        onPointerCancel={endSliderDrag}
-        onLostPointerCapture={endSliderDrag}
+        onPointerUp={() => {
+          sliderDragging.current = false
+          panDragging.current = false
+        }}
+        onPointerCancel={() => {
+          sliderDragging.current = false
+          panDragging.current = false
+        }}
+        onLostPointerCapture={() => {
+          sliderDragging.current = false
+          panDragging.current = false
+        }}
       >
-        <OrthoStill
-          src={nowSrc}
-          scale={t.scale}
-          tx={t.tx}
-          ty={t.ty}
-          onTransformChange={setT}
-          objectFit="contain"
-          interactive
-        />
+        {/* Now = full base layer (right of wipe) */}
+        {nowSrc ? (
+          <img
+            src={nowSrc}
+            alt={nowLabel ?? 'Now'}
+            className="pointer-events-none absolute inset-0 h-full w-full origin-center object-contain"
+            style={imgStyle}
+            draggable={false}
+            decoding="async"
+          />
+        ) : null}
+        {!nowReady && nowSrc && !nowError ? (
+          <div
+            className="absolute inset-0 z-[5] flex items-center justify-center bg-[#d6d0c2]/85 text-[11px] font-semibold text-slate-600"
+            style={{ clipPath: `inset(0 0 0 ${sliderPosition}%)` }}
+          >
+            Loading {nowLabel ?? 'Now'}…
+          </div>
+        ) : null}
+        {nowError ? (
+          <div
+            className="absolute inset-0 z-[5] flex items-center justify-center bg-rose-50/90 px-4 text-center text-[11px] text-rose-800"
+            style={{ clipPath: `inset(0 0 0 ${sliderPosition}%)` }}
+          >
+            Could not load {nowLabel ?? 'Now'} survey still
+          </div>
+        ) : null}
+
+        {/* Then = clipped left of wipe */}
         <div
           className="absolute inset-0 overflow-hidden"
           style={{ clipPath: `inset(0 ${100 - sliderPosition}% 0 0)` }}
         >
-          <OrthoStill
-            src={thenSrc}
-            scale={t.scale}
-            tx={t.tx}
-            ty={t.ty}
-            objectFit="contain"
-            interactive={false}
-          />
+          {thenSrc ? (
+            <img
+              src={thenSrc}
+              alt={thenLabel ?? 'Then'}
+              className="pointer-events-none absolute inset-0 h-full w-full origin-center object-contain"
+              style={imgStyle}
+              draggable={false}
+              decoding="async"
+            />
+          ) : null}
+          {!thenReady && thenSrc && !thenError ? (
+            <div className="absolute inset-0 z-[5] flex items-center justify-center bg-[#d6d0c2]/80 text-[11px] font-semibold text-slate-600">
+              Loading {thenLabel ?? 'Then'}…
+            </div>
+          ) : null}
         </div>
 
         <div className="compare-handle" style={{ left: `${sliderPosition}%` }}>

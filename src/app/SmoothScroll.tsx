@@ -7,7 +7,11 @@ type SmoothScrollProps = {
   children: ReactNode
 }
 
-/** Nested / overlay scrollers Lenis must not hijack. */
+/**
+ * Only true overlays opt out of Lenis. Main-page panels with `.scrollbar-thin`
+ * (e.g. Construction Progress tables) must stay under Lenis + allowNestedScroll
+ * or the wheel dies when the pointer is over them.
+ */
 function shouldPreventLenis(node: HTMLElement) {
   return Boolean(
     node.closest(
@@ -19,7 +23,6 @@ function shouldPreventLenis(node: HTMLElement) {
         '.exec-summary__body',
         '.evidence-drawer',
         '.workspace-drawer-root',
-        '.scrollbar-thin',
       ].join(', '),
     ),
   )

@@ -3266,8 +3266,7 @@ button.schedule-legend__item.is-active {
 .floor-detail-grid {
   display: grid;
   gap: 0.85rem;
-  min-height: min(560px, 62vh);
-  align-items: stretch;
+  align-items: start;
 }
 
 @media (min-width: 1100px) {
@@ -3276,27 +3275,10 @@ button.schedule-legend__item.is-active {
   }
 }
 
-@media (max-width: 1099px) {
-  .floor-detail-grid {
-    min-height: 0;
-  }
-
-  .floor-table-wrap {
-    flex: none;
-    max-height: min(420px, 50vh);
-  }
-
-  .floor-flow-card {
-    height: auto;
-    max-height: min(520px, 55vh);
-  }
-}
-
 .floor-detail-grid__main {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  height: 100%;
 }
 
 .floor-table-filters {
@@ -3344,10 +3326,10 @@ button.schedule-legend__item.is-active {
 }
 
 .floor-table-wrap {
-  flex: 1 1 auto;
+  flex: none;
   min-height: 0;
+  max-height: min(520px, 58vh);
   overflow: auto;
-  max-height: none;
   border-radius: 0.9rem;
   border: 1px solid rgba(148, 163, 184, 0.28);
   background: #fff;
@@ -3513,7 +3495,7 @@ button.schedule-legend__item.is-active {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  height: 100%;
+  max-height: min(520px, 58vh);
   overflow: auto;
   border-radius: 0.9rem;
   border: 1px solid rgba(148, 163, 184, 0.28);
@@ -3521,7 +3503,7 @@ button.schedule-legend__item.is-active {
     radial-gradient(ellipse 80% 50% at 100% 0%, rgba(254, 243, 199, 0.4), transparent 55%),
     linear-gradient(165deg, #ffffff, #f8fafc);
   padding: 0.85rem;
-  align-self: stretch;
+  align-self: start;
 }
 
 .floor-flow-list {
@@ -3898,8 +3880,7 @@ button.schedule-legend__item.is-active {
   }
 }
 
-/* Nested panel scroll — keep overscroll inside the box under Lenis. */
-.scrollbar-thin,
+/* Overlay scrollers only — don't trap wheel on main-page `.scrollbar-thin` panels. */
 .exec-summary__body,
 .evidence-drawer,
 [data-lenis-prevent] {
