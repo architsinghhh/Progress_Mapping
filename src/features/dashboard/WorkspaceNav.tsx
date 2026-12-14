@@ -46,7 +46,7 @@ const tabs: {
   {
     id: 'sales',
     label: 'Sales',
-    hint: 'Sold inventory & buyer walkthroughs',
+    hint: 'Publish plots · track sold · buyer views',
     icon: Store,
     soon: true,
   },

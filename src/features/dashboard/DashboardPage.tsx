@@ -16,6 +16,7 @@ import { SiteLayoutDxfPanel } from '@/features/site-plan/SiteLayoutDxfPanel'
 import { InsightsPanel } from '@/features/insights/InsightsPanel'
 import { VolumePanel } from '@/features/volume/VolumePanel'
 import { ModelComparePanel } from '@/features/model3d/ModelComparePanel'
+import { SalesTab } from '@/features/sales/SalesTab'
 import { EvidenceDrawer } from '@/features/evidence/EvidenceDrawer'
 import { ExecutiveSummaryModal } from '@/features/dashboard/ExecutiveSummaryModal'
 import { AppBrandFooter } from '@/shared/ui/AppBrandFooter'
@@ -115,40 +116,6 @@ function PeriodicMonitoringTab() {
         <ModelComparePanel />
       </div>
     </div>
-  )
-}
-
-function SalesTab() {
-  return (
-    <section className="sales-soon" aria-labelledby="sales-soon-title">
-      <p className="sales-soon__eyebrow">Coming soon</p>
-      <h2 id="sales-soon-title" className="sales-soon__title">
-        Sales inventory &amp; buyer walkthroughs
-      </h2>
-      <p className="sales-soon__lead">
-        Builders will publish surveyed plots, villas, and flats from the same Progress Mapping
-        workspace — so sales teams and buyers can inspect real site context, not just brochure
-        renders.
-      </p>
-      <ul className="sales-soon__list">
-        <li>
-          <strong>Track sold vs available</strong> — mark units sold, held, or open, and keep
-          inventory aligned with construction status.
-        </li>
-        <li>
-          <strong>Publish for buyers</strong> — share a clear view of the plot or property with
-          ortho, layout, and progress context from the live survey package.
-        </li>
-        <li>
-          <strong>One sales lens</strong> — see how construction readiness supports handovers and
-          booking confidence across the site.
-        </li>
-      </ul>
-      <p className="sales-soon__footnote">
-        This module is on the product roadmap. Contact Ajnhawk to pilot sales publishing for your
-        projects.
-      </p>
-    </section>
   )
 }
 
