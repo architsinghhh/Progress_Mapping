@@ -21,8 +21,8 @@ const ORTHO_FILES: Record<string, string[]> = {
     '01-12-2026_TBSR_clipped_ortho_withoutbackground.png',
   ],
   prj_by_the_waters: [
-    '02-11-2026_By_The_waters_orthomosaic_Deceimeted.jpg',
-    '01-12-2026_BTW_Orthomosaic_Clipped.jpg',
+    '02-11-2026_BTW_orthomosaic_Deceimeted_v1.png',
+    '01-12-2026_BTW_Orthomosaic_Decimated_v2.png',
   ],
 }
 
