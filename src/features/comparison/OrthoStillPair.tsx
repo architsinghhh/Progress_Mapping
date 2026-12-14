@@ -36,7 +36,7 @@ type Transform = { scale: number; tx: number; ty: number }
 const identity: Transform = { scale: FIT_SCALE, tx: 0, ty: 0 }
 
 /** Load natural width/height for aspect-fit framing. */
-function useImageAspect(src: string | null): number | null {
+export function useImageAspect(src: string | null): number | null {
   const [aspect, setAspect] = useState<number | null>(null)
 
   useEffect(() => {
@@ -68,7 +68,7 @@ function useImageAspect(src: string | null): number | null {
  * Frame uses full panel width; height follows ortho aspect (no side gutters).
  * Only shrinks width for very tall (portrait) orthos so the page stays usable.
  */
-function OrthoAspectFrame({
+export function OrthoAspectFrame({
   aspect,
   className,
   children,
