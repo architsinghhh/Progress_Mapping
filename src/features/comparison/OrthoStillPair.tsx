@@ -11,6 +11,7 @@ import { cn } from '@/shared/lib/utils'
 import {
   ViewerInteractionGate,
   useViewerInteraction,
+  useViewerReset,
 } from '@/shared/ui/ViewerInteractionGate'
 
 const FIT_SCALE = 1
@@ -198,6 +199,8 @@ function OrthoStillInner({
     apply(identity)
     onReset?.()
   }, [apply, endPan, onReset])
+
+  useViewerReset(reset)
 
   useEffect(() => {
     if (!interactive) return

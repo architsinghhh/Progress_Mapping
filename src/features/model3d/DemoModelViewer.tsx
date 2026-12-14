@@ -11,6 +11,7 @@ import { cn } from '@/shared/lib/utils'
 import {
   ViewerInteractionGate,
   useViewerInteraction,
+  useViewerReset,
 } from '@/shared/ui/ViewerInteractionGate'
 
 type ViewMode = 'single' | 'compare'
@@ -44,14 +45,17 @@ function FrameInner({
   autoRotate,
   fitKey,
   tag,
+  onReset,
 }: {
   kind: DemoSiteKind
   stage: DemoModelStage
   autoRotate: boolean
   fitKey: number
   tag?: string
+  onReset: () => void
 }) {
   const { active: viewerActive } = useViewerInteraction()
+  useViewerReset(onReset)
   return (
     <div className="model3d-frame model3d-frame--tall relative w-full overflow-hidden bg-[#f3f4f6]">
       <DemoSiteModelCanvas
@@ -76,6 +80,7 @@ function Frame(props: {
   autoRotate: boolean
   fitKey: number
   tag?: string
+  onReset: () => void
 }) {
   return (
     <ViewerInteractionGate label="3D model" className="w-full">
@@ -97,6 +102,7 @@ export function DemoModelViewer({ kind, siteName }: DemoModelViewerProps) {
   const [nowStage, setNowStage] = useState<DemoModelStage>(2)
   const [autoRotate, setAutoRotate] = useState(false)
   const [fitKey, setFitKey] = useState(0)
+  const resetView = () => setFitKey((k) => k + 1)
 
   return (
     <div className="flex min-h-[520px] flex-col gap-3">
@@ -138,7 +144,7 @@ export function DemoModelViewer({ kind, siteName }: DemoModelViewerProps) {
               </button>
               <button
                 type="button"
-                onClick={() => setFitKey((k) => k + 1)}
+                onClick={resetView}
                 className="layer-chip inline-flex items-center gap-1"
               >
                 <RotateCcw className="size-3" />
@@ -149,7 +155,13 @@ export function DemoModelViewer({ kind, siteName }: DemoModelViewerProps) {
           bodyClassName="flex flex-col gap-2 p-3"
         >
           <StageChips value={stage} onChange={setStage} />
-          <Frame kind={kind} stage={stage} autoRotate={autoRotate} fitKey={fitKey} />
+          <Frame
+            kind={kind}
+            stage={stage}
+            autoRotate={autoRotate}
+            fitKey={fitKey}
+            onReset={resetView}
+          />
           <p className="text-[10px] text-slate-400">
             Procedural demo massing · drag to orbit · scroll to zoom
           </p>
@@ -195,11 +207,25 @@ export function DemoModelViewer({ kind, siteName }: DemoModelViewerProps) {
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <div className="flex min-w-0 flex-col gap-2">
               <p className="text-[11px] font-bold text-slate-700">Then</p>
-              <Frame kind={kind} stage={thenStage} autoRotate={false} fitKey={fitKey} tag="Then" />
+              <Frame
+                kind={kind}
+                stage={thenStage}
+                autoRotate={false}
+                fitKey={fitKey}
+                tag="Then"
+                onReset={resetView}
+              />
             </div>
             <div className="flex min-w-0 flex-col gap-2">
               <p className="text-[11px] font-bold text-slate-700">Now</p>
-              <Frame kind={kind} stage={nowStage} autoRotate={false} fitKey={fitKey + 1} tag="Now" />
+              <Frame
+                kind={kind}
+                stage={nowStage}
+                autoRotate={false}
+                fitKey={fitKey + 1}
+                tag="Now"
+                onReset={resetView}
+              />
             </div>
           </div>
           <p className="text-[10px] text-slate-400">

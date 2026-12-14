@@ -9,6 +9,7 @@ import type { OrthoZoneLayer } from '@/features/site-plan/OrthoZoneMap'
 import {
   ViewerInteractionGate,
   useViewerInteraction,
+  useViewerReset,
 } from '@/shared/ui/ViewerInteractionGate'
 import type { Point2 } from '@/features/site-plan/zoneFootprints'
 import type { VillaFootprint } from '@/features/site-plan/villaFootprints'
@@ -647,6 +648,9 @@ function SitePlan3DZoneViewInner({
   const useWorldZones = worldZones !== undefined
   const hostRef = useRef<HTMLDivElement>(null)
   const controlsRef = useRef<OrbitControls | null>(null)
+  const resetViewRef = useRef<(() => void) | null>(null)
+
+  useViewerReset(() => resetViewRef.current?.())
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [progress, setProgress] = useState<number | null>(0)
   const [error, setError] = useState<string | null>(null)
@@ -1071,6 +1075,11 @@ function SitePlan3DZoneViewInner({
 
                 scene.add(root)
                 const { box, size, center } = fitOrbit(camera, controls!, root)
+                resetViewRef.current = () => {
+                  if (!root || !controls) return
+                  fitOrbit(camera, controls, root)
+                  invalidate()
+                }
                 const plan = Math.max(size.x, size.z)
                 modelMetaRef.current = {
                   size: size.clone(),
@@ -1107,6 +1116,7 @@ function SitePlan3DZoneViewInner({
       renderer?.domElement.removeEventListener('pointerup', onPointerUp)
       controls?.dispose()
       controlsRef.current = null
+      resetViewRef.current = null
       if (overlayRef.current) {
         scene.remove(overlayRef.current)
         disposeOverlayGroup(overlayRef.current)

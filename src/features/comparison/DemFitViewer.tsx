@@ -10,6 +10,7 @@ import { cn } from '@/shared/lib/utils'
 import {
   ViewerInteractionGate,
   useViewerInteraction,
+  useViewerReset,
 } from '@/shared/ui/ViewerInteractionGate'
 
 type ContentBox = { x: number; y: number; w: number; h: number }
@@ -195,6 +196,8 @@ function DemFitViewerInner({ src, className }: DemFitViewerProps) {
     endPan()
     setView(identityView)
   }, [endPan])
+
+  useViewerReset(reset)
 
   useEffect(() => {
     const host = hostRef.current

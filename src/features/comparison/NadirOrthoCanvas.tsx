@@ -8,6 +8,7 @@ import type { Point2 } from '@/features/site-plan/zoneFootprints'
 import {
   ViewerInteractionGate,
   useViewerInteraction,
+  useViewerReset,
 } from '@/shared/ui/ViewerInteractionGate'
 
 const bufferCache = new Map<string, ArrayBuffer>()
@@ -232,6 +233,9 @@ function NadirOrthoCanvasInner({
   viewerActiveRef.current = viewerActive
   const hostRef = useRef<HTMLDivElement>(null)
   const controlsRef = useRef<OrbitControls | null>(null)
+  const resetViewRef = useRef<(() => void) | null>(null)
+
+  useViewerReset(() => resetViewRef.current?.())
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [progress, setProgress] = useState<number | null>(0)
   const [error, setError] = useState<string | null>(null)
@@ -492,6 +496,10 @@ function NadirOrthoCanvasInner({
 
         scene.add(root)
         fitNadir(root)
+        resetViewRef.current = () => {
+          if (!root) return
+          fitNadir(root)
+        }
         window.addEventListener('resize', onResize)
         setStatus('ready')
         raf = requestAnimationFrame(tick)
@@ -512,6 +520,7 @@ function NadirOrthoCanvasInner({
       renderer?.domElement.removeEventListener('pointerup', onPointerUp)
       controls?.dispose()
       controlsRef.current = null
+      resetViewRef.current = null
       if (overlayRef.current) {
         scene.remove(overlayRef.current)
         disposeOverlayGroup(overlayRef.current)

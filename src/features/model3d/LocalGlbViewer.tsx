@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { SiteModelCanvas } from '@/features/model3d/SiteModelCanvas'
 import {
   localGlbAssetsForProject,
@@ -10,6 +10,7 @@ import { lockBodyScroll, unlockBodyScroll } from '@/shared/lib/bodyScrollLock'
 import {
   ViewerInteractionGate,
   useViewerInteraction,
+  useViewerReset,
 } from '@/shared/ui/ViewerInteractionGate'
 
 type LocalGlbViewerProps = {
@@ -26,6 +27,9 @@ function LocalGlbViewerInner({ projectId, siteName, className }: LocalGlbViewerP
   const [autoRotate, setAutoRotate] = useState(false)
   const [fitKey, setFitKey] = useState(0)
   const [fullscreen, setFullscreen] = useState(false)
+
+  const resetView = useCallback(() => setFitKey((k) => k + 1), [])
+  useViewerReset(resetView)
 
   useEffect(() => {
     if (!assets.some((a) => a.id === assetId)) {

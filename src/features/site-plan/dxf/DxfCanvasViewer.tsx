@@ -4,6 +4,7 @@ import { fetchPublicAsset } from '@/shared/lib/fetchPublicAsset'
 import {
   ViewerInteractionGate,
   useViewerInteraction,
+  useViewerReset,
 } from '@/shared/ui/ViewerInteractionGate'
 import { cn } from '@/shared/lib/utils'
 import { aciToHex } from '@/features/site-plan/dxf/aciColors'
@@ -258,11 +259,13 @@ function DxfCanvasViewerInner({ src, className, reloadKey = 0 }: DxfCanvasViewer
     return () => el.removeEventListener('wheel', onWheel)
   }, [])
 
-  const fit = () => {
+  const fit = useCallback(() => {
     if (!drawing || !containerRef.current) return
     const c = containerRef.current
     setTransform(computeFit(drawing.bounds, c.clientWidth || 900, c.clientHeight || 480))
-  }
+  }, [drawing])
+
+  useViewerReset(fit)
 
   const zoomAt = (clientX: number, clientY: number, factor: number) => {
     const canvas = canvasRef.current

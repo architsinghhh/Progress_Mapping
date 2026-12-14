@@ -5,6 +5,7 @@ import { footprintPath, type Point2 } from '@/features/site-plan/zoneFootprints'
 import {
   ViewerInteractionGate,
   useViewerInteraction,
+  useViewerReset,
 } from '@/shared/ui/ViewerInteractionGate'
 
 export type OrthoZoneLayer = {
@@ -268,11 +269,13 @@ function OrthoZoneMapInner({
     else if (onMapTap) onMapTap(uv)
   }
 
-  const resetView = () => {
+  const resetView = useCallback(() => {
     setScale(1)
     setTx(0)
     setTy(0)
-  }
+  }, [])
+
+  useViewerReset(resetView)
 
   const canInteract = interactive || pickMode || Boolean(onMapTap)
 

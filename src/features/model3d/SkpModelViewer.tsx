@@ -1,9 +1,14 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Panel } from '@/shared/ui/Panel'
 import { SiteModelCanvas } from '@/features/model3d/SiteModelCanvas'
 import { skpAssetsForProject, type SkpAsset } from '@/features/model3d/skpToGlb'
 import { RotateCcw, RotateCw } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
+import {
+  ViewerInteractionGate,
+  useViewerInteraction,
+  useViewerReset,
+} from '@/shared/ui/ViewerInteractionGate'
 
 type SkpModelViewerProps = {
   projectId: string
@@ -12,11 +17,15 @@ type SkpModelViewerProps = {
 }
 
 /** SketchUp (.skp) viewer — does not use the Drive GLB pipeline. */
-export function SkpModelViewer({ projectId, siteName, className }: SkpModelViewerProps) {
+function SkpModelViewerInner({ projectId, siteName, className }: SkpModelViewerProps) {
+  const { active: viewerActive } = useViewerInteraction()
   const assets = useMemo(() => skpAssetsForProject(projectId), [projectId])
   const [assetId, setAssetId] = useState(assets[0]?.id ?? '')
   const [autoRotate, setAutoRotate] = useState(false)
   const [fitKey, setFitKey] = useState(0)
+
+  const resetView = useCallback(() => setFitKey((k) => k + 1), [])
+  useViewerReset(resetView)
 
   const active: SkpAsset | undefined =
     assets.find((a) => a.id === assetId) ?? assets[0]
@@ -63,7 +72,7 @@ export function SkpModelViewer({ projectId, siteName, className }: SkpModelViewe
           </button>
           <button
             type="button"
-            onClick={() => setFitKey((k) => k + 1)}
+            onClick={resetView}
             className="layer-chip inline-flex items-center gap-1"
           >
             <RotateCcw className="size-3" />
@@ -84,12 +93,21 @@ export function SkpModelViewer({ projectId, siteName, className }: SkpModelViewe
           key={active.url}
           skpUrl={active.url}
           label={active.label}
-          autoRotate={autoRotate}
+          autoRotate={autoRotate && viewerActive}
           fitKey={fitKey}
           performance="balanced"
           active
+          interactionEnabled={viewerActive}
         />
       </div>
     </Panel>
+  )
+}
+
+export function SkpModelViewer(props: SkpModelViewerProps) {
+  return (
+    <ViewerInteractionGate label="3D model" className={cn('h-full min-h-0', props.className)}>
+      <SkpModelViewerInner {...props} className="h-full" />
+    </ViewerInteractionGate>
   )
 }

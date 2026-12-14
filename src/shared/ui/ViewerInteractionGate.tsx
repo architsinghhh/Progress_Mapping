@@ -23,9 +23,18 @@ type ViewerInteractionContextValue = {
   allowInteract: () => boolean
   activate: () => void
   deactivate: () => void
+  /** Register the viewer's fit/reset handler (R while armed). */
+  registerReset: (fn: (() => void) | null) => void
 }
 
 const ViewerInteractionContext = createContext<ViewerInteractionContextValue | null>(null)
+
+function isEditableTarget(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable) return true
+  const tag = target.tagName
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+}
 
 export function useViewerInteraction() {
   const ctx = useContext(ViewerInteractionContext)
@@ -35,9 +44,23 @@ export function useViewerInteraction() {
       allowInteract: () => true,
       activate: () => {},
       deactivate: () => {},
+      registerReset: () => {},
     } satisfies ViewerInteractionContextValue
   }
   return ctx
+}
+
+/** Wire a viewer's reset/fit so pressing R while that viewer is armed restores the default framing. */
+export function useViewerReset(reset: () => void) {
+  const { registerReset } = useViewerInteraction()
+  const resetRef = useRef(reset)
+  resetRef.current = reset
+
+  useEffect(() => {
+    const run = () => resetRef.current()
+    registerReset(run)
+    return () => registerReset(null)
+  }, [registerReset])
 }
 
 type ViewerInteractionGateProps = {
@@ -58,6 +81,7 @@ export function ViewerInteractionGate({
 }: ViewerInteractionGateProps) {
   const id = useId()
   const rootRef = useRef<HTMLDivElement>(null)
+  const resetHandlerRef = useRef<(() => void) | null>(null)
   const [active, setActive] = useState(() => getActiveViewerId() === id)
   const [hint, setHint] = useState(false)
   const hintTimer = useRef<number | null>(null)
@@ -83,6 +107,10 @@ export function ViewerInteractionGate({
     if (getActiveViewerId() === id) setActiveViewerId(null)
   }, [id])
 
+  const registerReset = useCallback((fn: (() => void) | null) => {
+    resetHandlerRef.current = fn
+  }, [])
+
   const showHint = useCallback(() => {
     setHint(true)
     if (hintTimer.current != null) window.clearTimeout(hintTimer.current)
@@ -107,7 +135,17 @@ export function ViewerInteractionGate({
       deactivate()
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') deactivate()
+      if (e.key === 'Escape') {
+        deactivate()
+        return
+      }
+      if (e.key === 'r' || e.key === 'R') {
+        if (e.metaKey || e.ctrlKey || e.altKey) return
+        if (isEditableTarget(e.target)) return
+        if (!resetHandlerRef.current) return
+        e.preventDefault()
+        resetHandlerRef.current()
+      }
     }
     document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('keydown', onKey)
@@ -128,8 +166,8 @@ export function ViewerInteractionGate({
   }, [active, showHint])
 
   const value = useMemo(
-    () => ({ active, allowInteract, activate, deactivate }),
-    [active, allowInteract, activate, deactivate],
+    () => ({ active, allowInteract, activate, deactivate, registerReset }),
+    [active, allowInteract, activate, deactivate, registerReset],
   )
 
   return (
@@ -157,7 +195,7 @@ export function ViewerInteractionGate({
           </div>
         ) : (
           <div className="viewer-interaction__badge is-live" aria-hidden>
-            Controls on · Esc or click outside to exit
+            Controls on · R reset · Esc to exit
           </div>
         )}
 

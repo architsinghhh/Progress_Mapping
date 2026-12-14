@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Panel } from '@/shared/ui/Panel'
 import {
   driveModelUrlForStage,
@@ -12,6 +12,7 @@ import { cn } from '@/shared/lib/utils'
 import {
   ViewerInteractionGate,
   useViewerInteraction,
+  useViewerReset,
 } from '@/shared/ui/ViewerInteractionGate'
 
 type FinalModelViewerProps = {
@@ -31,6 +32,9 @@ function FinalModelViewerInner({
   const [stages, setStages] = useState<ModelStageEntry[]>([])
   const [stageId, setStageId] = useState('final')
   const [loadFailed, setLoadFailed] = useState(false)
+
+  const resetView = useCallback(() => setFitKey((k) => k + 1), [])
+  useViewerReset(resetView)
 
   useEffect(() => {
     let alive = true

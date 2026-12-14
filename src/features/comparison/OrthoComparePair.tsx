@@ -4,6 +4,7 @@ import { captureOrthoTopView } from '@/features/comparison/OrthoTopView'
 import {
   ViewerInteractionGate,
   useViewerInteraction,
+  useViewerReset,
 } from '@/shared/ui/ViewerInteractionGate'
 
 type StillState = {
@@ -131,12 +132,18 @@ function ZoomableStillPaneInner({
   const dragging = useRef(false)
   const last = useRef({ x: 0, y: 0 })
 
-  // Reset transform when the still changes
-  useEffect(() => {
+  const reset = useCallback(() => {
     setScale(BASE_SCALE)
     setTx(0)
     setTy(0)
-  }, [state.src])
+  }, [])
+
+  useViewerReset(reset)
+
+  // Reset transform when the still changes
+  useEffect(() => {
+    reset()
+  }, [state.src, reset])
 
   useEffect(() => {
     const host = hostRef.current
