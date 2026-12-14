@@ -64,6 +64,8 @@ export function ExecutiveSummaryModal() {
         ) / 10
       : 0
 
+  const printedOn = formatDate(new Date().toISOString().slice(0, 10))
+
   return (
     <AnimatePresence>
       {open && (
@@ -71,7 +73,7 @@ export function ExecutiveSummaryModal() {
           <motion.button
             type="button"
             aria-label="Close summary"
-            className="fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-[2px]"
+            className="exec-summary-backdrop fixed inset-0 z-[70] bg-slate-900/45 backdrop-blur-[2px] print:hidden"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -93,7 +95,7 @@ export function ExecutiveSummaryModal() {
                   Executive Summary
                 </h2>
               </div>
-              <div className="flex items-center gap-2 print:hidden">
+              <div className="exec-summary__toolbar print:hidden">
                 <button
                   type="button"
                   className="layer-chip inline-flex items-center gap-1.5"
@@ -113,9 +115,18 @@ export function ExecutiveSummaryModal() {
               </div>
             </header>
 
-            <div className="scrollbar-thin flex-1 space-y-6 overflow-auto p-5 sm:p-6">
+            <div className="exec-summary__body scrollbar-thin">
               <section className="exec-summary__cover">
-                <h3 className="exec-summary__project">{project?.name ?? 'Project'}</h3>
+                <div className="exec-summary__cover-top">
+                  <div>
+                    <p className="exec-summary__doc-label">Project briefing</p>
+                    <h3 className="exec-summary__project">{project?.name ?? 'Project'}</h3>
+                  </div>
+                  <div className="exec-summary__printed">
+                    <span>Printed</span>
+                    <strong>{printedOn}</strong>
+                  </div>
+                </div>
                 <dl className="exec-summary__meta">
                   <div>
                     <dt>Location</dt>
@@ -123,7 +134,9 @@ export function ExecutiveSummaryModal() {
                   </div>
                   <div>
                     <dt>Site area</dt>
-                    <dd>{project?.totalAreaAcres != null ? `${project.totalAreaAcres} acres` : '—'}</dd>
+                    <dd>
+                      {project?.totalAreaAcres != null ? `${project.totalAreaAcres} acres` : '—'}
+                    </dd>
                   </div>
                   <div>
                     <dt>Target completion</dt>
@@ -140,8 +153,8 @@ export function ExecutiveSummaryModal() {
                 </dl>
               </section>
 
-              <section>
-                <h4 className="exec-summary__section-title">Key figures</h4>
+              <section className="exec-summary__block">
+                <h4 className="exec-summary__section-title">1 · Key figures</h4>
                 <div className="exec-summary__kpis">
                   <div className="exec-summary__kpi">
                     <span className="exec-summary__kpi-label">Overall progress</span>
@@ -154,15 +167,11 @@ export function ExecutiveSummaryModal() {
                         <strong className="exec-summary__kpi-value exec-summary__kpi-value--warn">
                           {villaStats.behind}
                         </strong>
-                        <span className="exec-summary__kpi-note">
-                          of {villaStats.total} villas
-                        </span>
+                        <span className="exec-summary__kpi-note">of {villaStats.total} villas</span>
                       </div>
                       <div className="exec-summary__kpi">
                         <span className="exec-summary__kpi-label">Delayed (flagged)</span>
-                        <strong className="exec-summary__kpi-value">
-                          {villaStats.delayed}
-                        </strong>
+                        <strong className="exec-summary__kpi-value">{villaStats.delayed}</strong>
                         <span className="exec-summary__kpi-note">Workbook Delayed status</span>
                       </div>
                       <div className="exec-summary__kpi">
@@ -187,8 +196,8 @@ export function ExecutiveSummaryModal() {
                 </div>
               </section>
 
-              <section>
-                <h4 className="exec-summary__section-title">Schedule attention</h4>
+              <section className="exec-summary__block">
+                <h4 className="exec-summary__section-title">2 · Schedule attention</h4>
                 {zonesFromExcel ? (
                   villaStats.behind === 0 ? (
                     <p className="exec-summary__empty">
@@ -209,8 +218,8 @@ export function ExecutiveSummaryModal() {
                       ))}
                       {villaStats.behind > villaStats.behindSample.length ? (
                         <li className="exec-summary__list-more">
-                          +{villaStats.behind - villaStats.behindSample.length} more villas
-                          behind schedule
+                          +{villaStats.behind - villaStats.behindSample.length} more villas behind
+                          schedule
                         </li>
                       ) : null}
                     </ul>
@@ -234,8 +243,8 @@ export function ExecutiveSummaryModal() {
                 )}
               </section>
 
-              <section>
-                <h4 className="exec-summary__section-title">Zone performance</h4>
+              <section className="exec-summary__block exec-summary__block--table">
+                <h4 className="exec-summary__section-title">3 · Zone performance</h4>
                 <div className="exec-summary__table-wrap">
                   <table className="exec-summary__table">
                     <thead>
@@ -266,9 +275,7 @@ export function ExecutiveSummaryModal() {
                               {statusLabel(z.scheduleStatus)}
                             </span>
                           </td>
-                          <td className="exec-summary__notes">
-                            {z.remark?.trim() || '—'}
-                          </td>
+                          <td className="exec-summary__notes">{z.remark?.trim() || '—'}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -277,8 +284,8 @@ export function ExecutiveSummaryModal() {
               </section>
 
               {insights.length > 0 ? (
-                <section>
-                  <h4 className="exec-summary__section-title">Observations</h4>
+                <section className="exec-summary__block">
+                  <h4 className="exec-summary__section-title">4 · Observations</h4>
                   <ol className="exec-summary__observations">
                     {insights.slice(0, 4).map((i) => (
                       <li key={i.id}>
@@ -294,8 +301,8 @@ export function ExecutiveSummaryModal() {
               ) : null}
 
               <footer className="exec-summary__footer">
-                Prepared from the active project workbook and linked survey stills. Figures
-                refresh when the Analysis sheet or mission snapshot changes.
+                Prepared from the active project workbook and linked survey stills. Figures refresh
+                when the Analysis sheet or mission snapshot changes.
               </footer>
             </div>
           </motion.aside>
