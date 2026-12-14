@@ -81,8 +81,8 @@ export function SitePrepDemPanel() {
           </span>
         )
       }
-      className="flex h-full min-h-0 flex-col"
-      bodyClassName="flex min-h-0 flex-1 flex-col gap-2 p-3"
+      className="flex w-full flex-col"
+      bodyClassName="flex flex-col gap-2 p-3"
     >
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
         <div>
@@ -94,11 +94,9 @@ export function SitePrepDemPanel() {
       </div>
 
       {demSrc ? (
-        <div className="siteprep-dem-stage" data-lenis-prevent>
-          <DemFitViewer key={demSrc} src={demSrc} />
-        </div>
+        <DemFitViewer key={demSrc} src={demSrc} />
       ) : (
-        <div className="siteprep-dem-stage siteprep-dem-stage--empty">
+        <div className="siteprep-dem-stage siteprep-dem-stage--empty" style={{ minHeight: 520 }}>
           <DemEmpty hasCapture={hasCapture || surveyDems} />
         </div>
       )}

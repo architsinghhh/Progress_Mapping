@@ -1225,40 +1225,21 @@ body {
     #0f172a;
 }
 
-/* Explicit heights — avoid relying on Tailwind arbitrary min() utilities. */
+/* Shell grows with content-fit DEM (no fixed short viewport that crops height). */
 .siteprep-dem-shell {
   display: flex;
   flex-direction: column;
   width: 100%;
-  min-height: 720px;
-  height: 75vh;
-  max-height: 920px;
-}
-
-.siteprep-dem-shell > * {
-  flex: 1 1 auto;
-  height: 100%;
   min-height: 0;
 }
 
-.siteprep-dem-shell--split {
-  min-height: 640px;
-  height: 70vh;
-  max-height: 820px;
-}
-
-.siteprep-dem-shell--full {
-  min-height: 760px;
-  height: 78vh;
-  max-height: 960px;
+.siteprep-dem-shell > * {
+  width: 100%;
 }
 
 .siteprep-dem-stage {
   position: relative;
-  flex: 1 1 auto;
   width: 100%;
-  min-height: 620px;
-  height: 100%;
   overflow: hidden;
   border-radius: 1rem;
   border: 1px solid rgba(148, 163, 184, 0.28);
@@ -1269,15 +1250,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-}
-
-.siteprep-dem-stage > .siteprep-dem-stage__still,
-.siteprep-dem-stage > [data-lenis-prevent] {
-  position: absolute;
-  inset: 0;
-  height: 100%;
-  width: 100%;
-  min-height: 0;
+  min-height: 520px;
 }
 
 .siteprep-dem__empty {

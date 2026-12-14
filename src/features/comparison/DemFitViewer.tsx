@@ -13,9 +13,22 @@ type View = { zoom: number; panX: number; panY: number }
 
 const identityView: View = { zoom: 1, panX: 0, panY: 0 }
 
-/** Find the non-empty elevation region inside a DEM still (ignores beige/gray padding). */
+function isPaddingPixel(r: number, g: number, b: number, bg: [number, number, number]) {
+  const dr = r - bg[0]
+  const dg = g - bg[1]
+  const db = b - bg[2]
+  if (dr * dr + dg * dg + db * db < 55 * 55) return true
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const sat = max === 0 ? 0 : (max - min) / max
+  // Survey nodata / beige / gray canvas around the elevation surface.
+  if (sat < 0.14 && max > 70 && max < 235) return true
+  return false
+}
+
+/** Find the non-empty elevation region inside a DEM still (ignores padding). */
 function detectContentBox(img: HTMLImageElement): ContentBox {
-  const maxEdge = 720
+  const maxEdge = 900
   const scale = Math.min(1, maxEdge / Math.max(img.naturalWidth, img.naturalHeight))
   const w = Math.max(1, Math.round(img.naturalWidth * scale))
   const h = Math.max(1, Math.round(img.naturalHeight * scale))
@@ -33,36 +46,37 @@ function detectContentBox(img: HTMLImageElement): ContentBox {
     const i = (y * w + x) * 4
     return [data[i], data[i + 1], data[i + 2]] as const
   }
-  const corners = [
-    sample(2, 2),
-    sample(w - 3, 2),
-    sample(2, h - 3),
-    sample(w - 3, h - 3),
-  ]
-  const bg = corners
-    .reduce(
-      (acc, c) => [acc[0] + c[0], acc[1] + c[1], acc[2] + c[2]] as const,
-      [0, 0, 0] as const,
-    )
-    .map((v) => v / corners.length) as [number, number, number]
 
-  const isBg = (r: number, g: number, b: number) => {
-    const dr = r - bg[0]
-    const dg = g - bg[1]
-    const db = b - bg[2]
-    return dr * dr + dg * dg + db * db < 48 * 48
+  // Edge strip average = padding color (more reliable than 4 corners alone).
+  let er = 0
+  let eg = 0
+  let eb = 0
+  let en = 0
+  const edge = Math.max(2, Math.floor(Math.min(w, h) * 0.02))
+  for (let y = 0; y < h; y += 2) {
+    for (let x = 0; x < w; x += 2) {
+      if (x >= edge && x < w - edge && y >= edge && y < h - edge) continue
+      const [r, g, b] = sample(x, y)
+      er += r
+      eg += g
+      eb += b
+      en += 1
+    }
   }
+  const bg: [number, number, number] = en
+    ? [er / en, eg / en, eb / en]
+    : [...sample(2, 2)]
 
   let minX = w
   let minY = h
   let maxX = 0
   let maxY = 0
   let found = false
-  const step = Math.max(1, Math.floor(Math.min(w, h) / 220))
+  const step = Math.max(1, Math.floor(Math.min(w, h) / 260))
   for (let y = 0; y < h; y += step) {
     for (let x = 0; x < w; x += step) {
       const i = (y * w + x) * 4
-      if (isBg(data[i], data[i + 1], data[i + 2])) continue
+      if (isPaddingPixel(data[i], data[i + 1], data[i + 2], bg)) continue
       found = true
       if (x < minX) minX = x
       if (y < minY) minY = y
@@ -75,8 +89,7 @@ function detectContentBox(img: HTMLImageElement): ContentBox {
     return { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight }
   }
 
-  // Small pad so edges aren't clipped hard.
-  const pad = Math.round(6 / scale)
+  const pad = Math.round(8 / scale)
   const x0 = Math.max(0, Math.floor(minX / scale) - pad)
   const y0 = Math.max(0, Math.floor(minY / scale) - pad)
   const x1 = Math.min(img.naturalWidth, Math.ceil((maxX + 1) / scale) + pad)
@@ -90,17 +103,17 @@ type DemFitViewerProps = {
 }
 
 /**
- * DEM viewer that crops empty survey padding, then cover-fits the elevation
- * surface into the frame (scroll zoom + drag pan).
+ * DEM viewer: crop survey padding, size frame to content aspect, contain-fit
+ * so nothing is trimmed (scroll zoom + drag pan).
  */
 export function DemFitViewer({ src, className }: DemFitViewerProps) {
+  const outerRef = useRef<HTMLDivElement>(null)
   const hostRef = useRef<HTMLDivElement>(null)
   const [natural, setNatural] = useState({ w: 0, h: 0 })
   const [box, setBox] = useState<ContentBox | null>(null)
   const [hostSize, setHostSize] = useState({ w: 0, h: 0 })
+  const [frameH, setFrameH] = useState(640)
   const [view, setView] = useState<View>(identityView)
-  const viewRef = useRef(view)
-  viewRef.current = view
   const dragging = useRef(false)
   const last = useRef({ x: 0, y: 0 })
   const [isDragging, setIsDragging] = useState(false)
@@ -129,21 +142,36 @@ export function DemFitViewer({ src, className }: DemFitViewerProps) {
   }, [src])
 
   useEffect(() => {
-    const host = hostRef.current
-    if (!host) return
+    const outer = outerRef.current
+    if (!outer) return
     const measure = () => {
-      setHostSize({ w: host.clientWidth, h: host.clientHeight })
+      const w = outer.clientWidth
+      if (w <= 0) return
+      const content = box ?? { w: natural.w || 16, h: natural.h || 9 }
+      const aspect = content.w > 0 ? content.h / content.w : 9 / 16
+      const ideal = Math.round(w * aspect)
+      const maxH = Math.round(window.innerHeight * 0.88)
+      const nextH = Math.min(Math.max(ideal, 520), maxH)
+      setFrameH(nextH)
+      const host = hostRef.current
+      if (host) setHostSize({ w: host.clientWidth || w, h: host.clientHeight || nextH })
+      else setHostSize({ w, h: nextH })
     }
     measure()
     const ro = new ResizeObserver(measure)
-    ro.observe(host)
-    return () => ro.disconnect()
-  }, [])
+    ro.observe(outer)
+    window.addEventListener('resize', measure)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [box, natural.w, natural.h])
 
   const content = box ?? { x: 0, y: 0, w: natural.w || 1, h: natural.h || 1 }
+  // Contain — never trim the elevation surface.
   const baseScale =
     hostSize.w > 0 && hostSize.h > 0 && content.w > 0 && content.h > 0
-      ? Math.max(hostSize.w / content.w, hostSize.h / content.h)
+      ? Math.min(hostSize.w / content.w, hostSize.h / content.h)
       : 1
   const scale = baseScale * view.zoom
   const contentCx = content.x + content.w / 2
@@ -226,50 +254,53 @@ export function DemFitViewer({ src, className }: DemFitViewerProps) {
 
   return (
     <div
-      ref={hostRef}
-      className={cn(
-        'siteprep-dem-stage__still relative h-full w-full touch-none select-none overflow-hidden bg-[#0f172a]',
-        className,
-      )}
-      style={{ cursor: isDragging ? 'grabbing' : 'grab' }}
-      data-lenis-prevent
-      onPointerDown={onPointerDown}
-      onContextMenu={(e) => e.preventDefault()}
-      onDoubleClick={reset}
+      ref={outerRef}
+      className={cn('siteprep-dem-stage', className)}
+      style={{ height: frameH, minHeight: frameH }}
     >
-      {natural.w > 0 ? (
-        <img
-          src={src}
-          alt="Digital elevation model"
-          className="pointer-events-none absolute left-0 top-0 max-w-none origin-top-left select-none"
-          style={{
-            width: natural.w,
-            height: natural.h,
-            transform: `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`,
-            willChange: 'transform',
-          }}
-          draggable={false}
-          decoding="async"
-        />
-      ) : (
-        <div className="flex h-full items-center justify-center text-xs font-semibold text-slate-400">
-          Loading elevation…
-        </div>
-      )}
-      <button
-        type="button"
-        className="absolute right-2 bottom-2 z-30 inline-flex items-center gap-1 rounded-md bg-slate-900/65 px-2 py-1 text-[10px] font-semibold text-white backdrop-blur hover:bg-slate-900/85"
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.preventDefault()
-          e.stopPropagation()
-          reset()
-        }}
-        title="Fit elevation to frame"
+      <div
+        ref={hostRef}
+        className="absolute inset-0 touch-none select-none overflow-hidden bg-[#0f172a]"
+        style={{ cursor: isDragging ? 'grabbing' : 'grab' }}
+        data-lenis-prevent
+        onPointerDown={onPointerDown}
+        onContextMenu={(e) => e.preventDefault()}
+        onDoubleClick={reset}
       >
-        <RotateCcw className="size-3" />
-        Fit
-      </button>
+        {natural.w > 0 ? (
+          <img
+            src={src}
+            alt="Digital elevation model"
+            className="pointer-events-none absolute left-0 top-0 max-w-none origin-top-left select-none"
+            style={{
+              width: natural.w,
+              height: natural.h,
+              transform: `translate3d(${tx}px, ${ty}px, 0) scale(${scale})`,
+              willChange: 'transform',
+            }}
+            draggable={false}
+            decoding="async"
+          />
+        ) : (
+          <div className="flex h-full items-center justify-center text-xs font-semibold text-slate-400">
+            Loading elevation…
+          </div>
+        )}
+        <button
+          type="button"
+          className="absolute right-2 bottom-2 z-30 inline-flex items-center gap-1 rounded-md bg-slate-900/65 px-2 py-1 text-[10px] font-semibold text-white backdrop-blur hover:bg-slate-900/85"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            reset()
+          }}
+          title="Fit full elevation in frame"
+        >
+          <RotateCcw className="size-3" />
+          Fit
+        </button>
+      </div>
     </div>
   )
 }
