@@ -46,7 +46,7 @@ export function SiteLayoutDxfPanel({
         action={
           <div className="panel-header__actions">
             <span className="rounded-md bg-sky-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sky-700">
-              Drawing
+              Master plan
             </span>
             <DxfReloadButton onClick={() => setReloadKey((k) => k + 1)} />
             <button

@@ -81,7 +81,7 @@ export function SiteLayoutPdfPanel() {
       title="Site layout plans"
       accent="indigo"
       action={
-        <span className="text-[10px] font-semibold text-slate-500">PDF layout</span>
+        <span className="text-[10px] font-semibold text-slate-500">Site layout</span>
       }
       className="h-full"
       bodyClassName="flex flex-col gap-3 p-3"

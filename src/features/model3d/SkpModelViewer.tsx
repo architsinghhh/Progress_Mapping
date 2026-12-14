@@ -37,9 +37,6 @@ export function SkpModelViewer({ projectId, siteName, className }: SkpModelViewe
       accent="indigo"
       action={
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="rounded-md bg-violet-50 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-violet-700">
-            .skp
-          </span>
           {assets.length > 1 && (
             <select
               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-800 outline-none focus:border-indigo-400"

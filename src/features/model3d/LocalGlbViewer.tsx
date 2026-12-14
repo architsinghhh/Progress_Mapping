@@ -90,19 +90,11 @@ export function LocalGlbViewer({ projectId, siteName, className }: LocalGlbViewe
           <p className={cn('text-[10px]', fullscreen ? 'text-white/60' : 'text-slate-500')}>
             {fullscreen
               ? 'Drag to orbit · scroll to zoom · Escape to exit'
-              : `${active.label}${active.notes ? ` · ${active.notes}` : ''}`}
+              : active.label}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            className={cn(
-              'rounded-md px-2 py-1 text-[10px] font-bold uppercase tracking-wide',
-              fullscreen ? 'bg-white/15 text-white' : 'bg-sky-50 text-sky-700',
-            )}
-          >
-            .glb
-          </span>
           {assets.length > 1 && (
             <select
               className={cn(
