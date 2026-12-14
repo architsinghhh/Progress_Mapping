@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ChevronDown, FileText, LayoutGrid, Crosshair, LogOut } from 'lucide-react'
+import { ChevronDown, FileText, LayoutGrid, Crosshair, LogOut, X } from 'lucide-react'
 import { useAppStore } from '@/store/appStore'
 import { formatDate, formatMonthYear, cn } from '@/shared/lib/utils'
 import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
@@ -10,6 +11,7 @@ import { WorkspaceNav } from '@/features/dashboard/WorkspaceNav'
 import { TimelapseBar, useTimelapsePlayback } from '@/features/timelapse/TimelapseBar'
 import { useAuth } from '@/features/auth/AuthContext'
 import { filterAllowedProjects } from '@/features/auth/projectAccess'
+import { useOverlayScrollLock } from '@/shared/lib/useOverlayScrollLock'
 
 export function AppHeader() {
   const navigate = useNavigate()
@@ -22,10 +24,12 @@ export function AppHeader() {
   const exitToPortfolio = useAppStore((s) => s.exitToPortfolio)
   const [menuOpen, setMenuOpen] = useState(false)
   const [pinned, setPinned] = useState(false)
-  const menuRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const sheetRef = useRef<HTMLDivElement>(null)
   const sentinelRef = useRef<HTMLDivElement>(null)
 
   useTimelapsePlayback()
+  useOverlayScrollLock(menuOpen)
 
   const mission = missions[activeMissionIndex]
   const otherProjects = useMemo(
@@ -53,19 +57,98 @@ export function AppHeader() {
 
   useEffect(() => {
     if (!menuOpen) return
-    const onPointer = (e: MouseEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false)
-    }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setMenuOpen(false)
     }
-    document.addEventListener('mousedown', onPointer)
     document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onPointer)
-      document.removeEventListener('keydown', onKey)
-    }
+    return () => document.removeEventListener('keydown', onKey)
   }, [menuOpen])
+
+  const closeMenu = () => setMenuOpen(false)
+
+  const goBuilderProjects = () => {
+    closeMenu()
+    exitToPortfolio()
+    navigate(project?.builderId ? `/builders/${project.builderId}` : '/')
+  }
+
+  const projectSwitcher =
+    typeof document !== 'undefined'
+      ? createPortal(
+          <AnimatePresence>
+            {menuOpen ? (
+              <div className="project-switch-root" key="project-switch">
+                <motion.button
+                  type="button"
+                  aria-label="Close project switcher"
+                  className="project-switch-scrim"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.18 }}
+                  onClick={closeMenu}
+                />
+                <motion.div
+                  ref={sheetRef}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Switch project"
+                  className="project-switch-menu project-switch-menu--sheet"
+                  initial={{ opacity: 0, y: 28 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 18 }}
+                  transition={{ type: 'spring', stiffness: 420, damping: 34, mass: 0.7 }}
+                >
+                  <div className="project-switch-menu__head">
+                    <p className="project-switch-menu__title">Switch project</p>
+                    <button
+                      type="button"
+                      className="project-switch-menu__close"
+                      aria-label="Close"
+                      onClick={closeMenu}
+                    >
+                      <X className="size-4" />
+                    </button>
+                  </div>
+                  <button type="button" className="project-switch-menu__all" onClick={goBuilderProjects}>
+                    <LayoutGrid className="size-3.5" />
+                    Builder projects
+                  </button>
+                  {project ? (
+                    <div className="project-switch-menu__current">
+                      <span className="min-w-0 flex-1 text-left">
+                        <span className="block truncate font-semibold text-slate-800">{project.name}</span>
+                        <span className="block truncate text-[10px] text-slate-400">
+                          Current · {project.location}
+                        </span>
+                      </span>
+                      <StatusBadge status={project.scheduleStatus} remark={project.remark} />
+                    </div>
+                  ) : null}
+                  {otherProjects.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className="project-switch-menu__item"
+                      onClick={() => {
+                        closeMenu()
+                        void navigate(`/projects/${p.id}`)
+                      }}
+                    >
+                      <span className="min-w-0 flex-1 text-left">
+                        <span className="block truncate font-semibold text-slate-800">{p.name}</span>
+                        <span className="block truncate text-[10px] text-slate-400">{p.location}</span>
+                      </span>
+                      <StatusBadge status={p.scheduleStatus} remark={p.remark} />
+                    </button>
+                  ))}
+                </motion.div>
+              </div>
+            ) : null}
+          </AnimatePresence>,
+          document.body,
+        )
+      : null
 
   return (
     <>
@@ -85,72 +168,24 @@ export function AppHeader() {
 
               <div className="topbar-brand__copy">
                 <p className="badge">Ajnhawk · Progress Mapping</p>
-                <div className="relative" ref={menuRef}>
-                  <button
-                    type="button"
-                    className="topbar-project-switch"
-                    onClick={() => setMenuOpen((v) => !v)}
-                    aria-expanded={menuOpen}
-                  >
-                    <h1>
-                      <span className="topbar-project-name">{project?.name ?? 'Project'}</span>
-                      {project ? (
-                        <span className="topbar-project-type">{typeHint(project.type)}</span>
-                      ) : null}
-                    </h1>
-                    <ChevronDown
-                      className={cn('size-4 text-slate-400 transition', menuOpen && 'rotate-180')}
-                    />
-                  </button>
-                  <AnimatePresence>
-                    {menuOpen && (
-                      <motion.div
-                        initial={{ opacity: 0, y: -6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -4 }}
-                        className="project-switch-menu"
-                      >
-                        <button
-                          type="button"
-                          className="project-switch-menu__all"
-                          onClick={() => {
-                            setMenuOpen(false)
-                            exitToPortfolio()
-                            navigate(
-                              project?.builderId
-                                ? `/builders/${project.builderId}`
-                                : '/',
-                            )
-                          }}
-                        >
-                          <LayoutGrid className="size-3.5" />
-                          Builder projects
-                        </button>
-                        {otherProjects.map((p) => (
-                          <button
-                            key={p.id}
-                            type="button"
-                            className="project-switch-menu__item"
-                            onClick={() => {
-                              setMenuOpen(false)
-                              void navigate(`/projects/${p.id}`)
-                            }}
-                          >
-                            <span className="min-w-0 flex-1 text-left">
-                              <span className="block truncate font-semibold text-slate-800">
-                                {p.name}
-                              </span>
-                              <span className="block truncate text-[10px] text-slate-400">
-                                {p.location}
-                              </span>
-                            </span>
-                            <StatusBadge status={p.scheduleStatus} remark={p.remark} />
-                          </button>
-                        ))}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
+                <button
+                  ref={triggerRef}
+                  type="button"
+                  className="topbar-project-switch"
+                  onClick={() => setMenuOpen((v) => !v)}
+                  aria-expanded={menuOpen}
+                  aria-haspopup="dialog"
+                >
+                  <h1>
+                    <span className="topbar-project-name">{project?.name ?? 'Project'}</span>
+                    {project ? (
+                      <span className="topbar-project-type">{typeHint(project.type)}</span>
+                    ) : null}
+                  </h1>
+                  <ChevronDown
+                    className={cn('size-4 shrink-0 text-slate-400 transition', menuOpen && 'rotate-180')}
+                  />
+                </button>
                 {project ? (
                   <p className="topbar-sub">
                     {project.location} · {project.totalAreaAcres} acres · Target{' '}
@@ -164,10 +199,7 @@ export function AppHeader() {
               <button
                 type="button"
                 className="layer-chip inline-flex items-center gap-1.5"
-                onClick={() => {
-                  exitToPortfolio()
-                  navigate(project?.builderId ? `/builders/${project.builderId}` : '/')
-                }}
+                onClick={goBuilderProjects}
               >
                 <LayoutGrid className="size-3.5" />
                 Sites
@@ -212,6 +244,8 @@ export function AppHeader() {
         {/* Detect when full header has left the viewport */}
         <div ref={sentinelRef} className="topbar-sentinel" aria-hidden />
       </header>
+
+      {projectSwitcher}
 
       <AnimatePresence>
         {pinned ? (
