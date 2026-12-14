@@ -13,7 +13,7 @@ import {
   useViewerInteraction,
   useViewerReset,
 } from '@/shared/ui/ViewerInteractionGate'
-import { getCachedImageAspect, preloadImage } from '@/shared/lib/preloadImage'
+import { getCachedImageAspect, preloadImage, preloadImages } from '@/shared/lib/preloadImage'
 
 const FIT_SCALE = 1
 /** Default: cannot zoom out past fit-to-frame. */
@@ -35,6 +35,8 @@ type OrthoStillProps = {
   showReset?: boolean
   onReset?: () => void
   interactive?: boolean
+  /** Skip double-click gate — side-by-side / always-on zoom. */
+  skipGate?: boolean
 }
 
 type Transform = { scale: number; tx: number; ty: number }
@@ -355,8 +357,8 @@ function OrthoStillInner({
 /** Survey orthomosaic still — double-click to arm zoom/pan when interactive. */
 export function OrthoStill(props: OrthoStillProps) {
   const fill = props.fill ?? 'absolute'
-  if (props.interactive === false) {
-    return <OrthoStillInner {...props} />
+  if (props.interactive === false || props.skipGate) {
+    return <OrthoStillInner {...props} interactive={props.interactive !== false} />
   }
   return (
     <ViewerInteractionGate
@@ -365,6 +367,59 @@ export function OrthoStill(props: OrthoStillProps) {
     >
       <OrthoStillInner {...props} />
     </ViewerInteractionGate>
+  )
+}
+
+function SideStillPane({
+  src,
+  label,
+  aspect,
+}: {
+  src: string | null
+  label: string
+  aspect: number | null
+}) {
+  const [ready, setReady] = useState(() => Boolean(src && getCachedImageAspect(src)))
+  const [error, setError] = useState(false)
+
+  useEffect(() => {
+    setError(false)
+    if (!src) {
+      setReady(false)
+      return
+    }
+    if (getCachedImageAspect(src) != null) {
+      setReady(true)
+      return
+    }
+    setReady(false)
+    let alive = true
+    void preloadImage(src)
+      .then(() => {
+        if (alive) setReady(true)
+      })
+      .catch(() => {
+        if (alive) setError(true)
+      })
+    return () => {
+      alive = false
+    }
+  }, [src])
+
+  return (
+    <OrthoAspectFrame aspect={aspect} className="compare-frame--static min-h-[280px]">
+      <OrthoStill src={src} label={label} objectFit="contain" showReset skipGate />
+      {!ready && src && !error ? (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#d6d0c2]/75 text-[11px] font-semibold text-slate-600">
+          Loading {label}…
+        </div>
+      ) : null}
+      {error ? (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-rose-50/90 px-4 text-center text-[11px] text-rose-800">
+          Could not load {label}
+        </div>
+      ) : null}
+    </OrthoAspectFrame>
   )
 }
 
@@ -381,16 +436,16 @@ export function OrthoStillSideBySide({
 }) {
   const thenAspect = useImageAspect(thenSrc)
   const nowAspect = useImageAspect(nowSrc)
-  const aspect = thenAspect ?? nowAspect
+  const aspect = thenAspect ?? nowAspect ?? 16 / 9
+
+  useEffect(() => {
+    preloadImages([thenSrc, nowSrc])
+  }, [thenSrc, nowSrc])
 
   return (
-    <div className="grid min-h-0 w-full flex-1 gap-3 lg:grid-cols-2">
-      <OrthoAspectFrame aspect={thenAspect ?? aspect} className="compare-frame--static">
-        <OrthoStill src={thenSrc} label={thenLabel} objectFit="contain" showReset />
-      </OrthoAspectFrame>
-      <OrthoAspectFrame aspect={nowAspect ?? aspect} className="compare-frame--static">
-        <OrthoStill src={nowSrc} label={nowLabel} objectFit="contain" showReset />
-      </OrthoAspectFrame>
+    <div className="grid min-h-0 w-full grid-cols-1 gap-3 lg:grid-cols-2">
+      <SideStillPane src={thenSrc} label={thenLabel} aspect={thenAspect ?? aspect} />
+      <SideStillPane src={nowSrc} label={nowLabel} aspect={nowAspect ?? aspect} />
     </div>
   )
 }
@@ -433,9 +488,16 @@ export function OrthoStillSlider({
   }, [thenSrc, nowSrc])
 
   useEffect(() => {
-    setNowReady(false)
     setNowError(false)
-    if (!nowSrc) return
+    if (!nowSrc) {
+      setNowReady(false)
+      return
+    }
+    if (getCachedImageAspect(nowSrc) != null) {
+      setNowReady(true)
+      return
+    }
+    setNowReady(false)
     let alive = true
     void preloadImage(nowSrc)
       .then(() => {
@@ -450,9 +512,16 @@ export function OrthoStillSlider({
   }, [nowSrc])
 
   useEffect(() => {
-    setThenReady(false)
     setThenError(false)
-    if (!thenSrc) return
+    if (!thenSrc) {
+      setThenReady(false)
+      return
+    }
+    if (getCachedImageAspect(thenSrc) != null) {
+      setThenReady(true)
+      return
+    }
+    setThenReady(false)
     let alive = true
     void preloadImage(thenSrc)
       .then(() => {
@@ -560,14 +629,18 @@ export function OrthoStillSlider({
             style={imgStyle}
             draggable={false}
             decoding="async"
+            onLoad={() => setNowReady(true)}
+            onError={() => setNowError(true)}
           />
         ) : null}
         {!nowReady && nowSrc && !nowError ? (
           <div
-            className="absolute inset-0 z-[5] flex items-center justify-center bg-[#d6d0c2]/85 text-[11px] font-semibold text-slate-600"
+            className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center text-[11px] font-semibold text-slate-600"
             style={{ clipPath: `inset(0 0 0 ${sliderPosition}%)` }}
           >
-            Loading {nowLabel ?? 'Now'}…
+            <span className="rounded-md bg-white/85 px-2 py-1 shadow-sm">
+              Loading {nowLabel ?? 'Now'}…
+            </span>
           </div>
         ) : null}
         {nowError ? (
@@ -592,11 +665,15 @@ export function OrthoStillSlider({
               style={imgStyle}
               draggable={false}
               decoding="async"
+              onLoad={() => setThenReady(true)}
+              onError={() => setThenError(true)}
             />
           ) : null}
           {!thenReady && thenSrc && !thenError ? (
-            <div className="absolute inset-0 z-[5] flex items-center justify-center bg-[#d6d0c2]/80 text-[11px] font-semibold text-slate-600">
-              Loading {thenLabel ?? 'Then'}…
+            <div className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center text-[11px] font-semibold text-slate-600">
+              <span className="rounded-md bg-white/85 px-2 py-1 shadow-sm">
+                Loading {thenLabel ?? 'Then'}…
+              </span>
             </div>
           ) : null}
         </div>

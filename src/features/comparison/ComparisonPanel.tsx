@@ -201,7 +201,15 @@ export function ComparisonPanel() {
   const surveyMode: SurveyMode = comparisonMode === 'dem' ? 'dem' : 'ortho'
   const useDemStills = (hasCapture || surveyDems) && surveyMode === 'dem'
 
-  // Then/Now pulls two survey rasters — warm them as soon as dates are known.
+  // Warm every survey still for this site so DEM/ortho slider + side-by-side feel instant.
+  useEffect(() => {
+    if (!project?.id) return
+    preloadImages([
+      ...surveyOrthosForProject(project.id).map((o) => o.url),
+      ...surveyDemsForProject(project.id).map((d) => d.url),
+    ])
+  }, [project?.id])
+
   useEffect(() => {
     if (surveyMode === 'dem') preloadImages([thenDemSrc, nowDemSrc])
     else preloadImages([thenOrthoSrc, nowOrthoSrc])
