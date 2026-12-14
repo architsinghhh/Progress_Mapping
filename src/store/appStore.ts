@@ -37,7 +37,7 @@ import {
   scheduleSiblingProjectPrefetch,
 } from '@/services/projects/projectMediaPrefetch'
 
-export type WorkspaceTab = 'overview' | 'siteprep' | 'progress' | 'survey'
+export type WorkspaceTab = 'overview' | 'siteprep' | 'progress' | 'survey' | 'sales'
 export type ComparisonMode = 'ortho' | 'dem' | 'floor'
 
 interface AppState {
@@ -82,6 +82,8 @@ interface AppState {
   volumes: VolumeDiff[]
   activeLayers: LayerType[]
   workspaceTab: WorkspaceTab
+  /** Shared so play continues when the header swaps to the pinned timeline. */
+  timelapsePlaying: boolean
   comparisonMode: ComparisonMode
   sliderPosition: number
   highlightPhase: string | null
@@ -110,6 +112,7 @@ interface AppState {
   setCompareNowIndex: (i: number) => void
   toggleLayer: (layer: LayerType) => void
   setWorkspaceTab: (tab: WorkspaceTab) => void
+  setTimelapsePlaying: (playing: boolean) => void
   setComparisonMode: (mode: ComparisonMode) => void
   setSliderPosition: (v: number) => void
   setHighlightPhase: (phase: string | null) => void
@@ -194,6 +197,7 @@ const emptyWorkspace = {
   forecasts: [] as DelayForecast[],
   volumes: [] as VolumeDiff[],
   workspaceTab: 'overview' as WorkspaceTab,
+  timelapsePlaying: false,
   comparisonMode: 'ortho' as ComparisonMode,
   sliderPosition: 55,
   highlightPhase: null as string | null,
@@ -504,6 +508,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       activeMissionIndex: i,
       compareNowIndex: i,
       compareThenIndex: then >= i ? Math.max(0, i - 1) : then,
+      timelapsePlaying: false,
     })
   },
 
@@ -529,6 +534,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   setWorkspaceTab: (tab) => set({ workspaceTab: tab }),
+  setTimelapsePlaying: (playing) => set({ timelapsePlaying: playing }),
   setComparisonMode: (mode) => set({ comparisonMode: mode, sliderPosition: 50 }),
   setSliderPosition: (v) => set({ sliderPosition: v }),
   setHighlightPhase: (phase) => set({ highlightPhase: phase }),

@@ -9,16 +9,40 @@ export function cn(...inputs: ClassValue[]) {
  * App-wide schedule colors (do not invent local alternatives):
  * Behind / delay → red
  * On time (in progress) → blue
- * Ahead of schedule → green
+ * Ahead of schedule → orange (distinct from completed / not started)
  * Completed → green
  * Not started → muted slate
  */
 export const SCHEDULE_COLORS: Record<ScheduleStatus, string> = {
   behind: '#dc2626',
   on_track: '#2563eb',
-  ahead: '#0d9488',
+  ahead: '#ea580c',
   completed: '#16a34a',
   not_started: '#94a3b8',
+}
+
+/** Map package progress + planned window onto the shared schedule palette. */
+export function scheduleStatusFromProgress(
+  progress: number,
+  startIso: string,
+  endIso: string,
+  asOf: Date = new Date(),
+): ScheduleStatus {
+  if (progress >= 100) return 'completed'
+  const start = Date.parse(startIso)
+  const end = Date.parse(endIso)
+  const now = asOf.getTime()
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+    if (progress <= 0) return 'not_started'
+    return 'on_track'
+  }
+  if (now < start) return progress > 0 ? 'ahead' : 'not_started'
+  if (now >= end && progress < 100) return 'behind'
+  const expected = ((now - start) / (end - start)) * 100
+  if (progress >= expected + 10) return 'ahead'
+  if (progress <= expected - 12) return 'behind'
+  if (progress <= 0) return 'not_started'
+  return 'on_track'
 }
 
 export function statusLabel(status: ScheduleStatus): string {
@@ -47,7 +71,7 @@ export function statusTone(status: ScheduleStatus): string {
     case 'on_track':
       return 'text-blue-700 bg-blue-500/10 border-blue-500/30'
     case 'ahead':
-      return 'text-green-800 bg-green-500/10 border-green-500/30'
+      return 'text-orange-800 bg-orange-500/10 border-orange-500/30'
     case 'completed':
       return 'text-green-800 bg-green-500/10 border-green-500/30'
     case 'not_started':

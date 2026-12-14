@@ -11,3 +11,9 @@ export const AJNHAWK_TAGLINE = 'Survey · mapping · construction progress'
 
 export const AJNHAWK_PORTFOLIO_LEAD =
   'Ajnhawk Progress Mapping — live survey packages first, illustrative demos clearly marked.'
+
+export const AJNHAWK_CONTACT_EMAIL = 'contact@ajnhawk.com'
+
+export const AJNHAWK_CONTACT_PHONE = '+91 98765 43210'
+
+export const AJNHAWK_CONTACT_LABEL = 'Contact us'

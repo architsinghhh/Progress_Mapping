@@ -286,7 +286,7 @@ export function ProjectPortfolioPage() {
             {user && !bypass ? (
               <button
                 type="button"
-                className="portfolio-stat"
+                className="portfolio-stat portfolio-stat--logout"
                 onClick={() => {
                   void logout().then(() => navigate('/login'))
                 }}
@@ -360,6 +360,7 @@ export function ProjectPortfolioPage() {
                     ['on_track', 'On Schedule'],
                     ['ahead', 'Ahead of Schedule'],
                     ['completed', 'Completed'],
+                    ['not_started', 'Not Started'],
                   ] as const
                 ).map(([id, label]) => (
                   <button

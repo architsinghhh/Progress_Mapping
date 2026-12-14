@@ -409,7 +409,7 @@ function SideStillPane({
 
   return (
     <OrthoAspectFrame aspect={aspect} className="compare-frame--static min-h-[280px]">
-      <OrthoStill src={src} label={label} objectFit="contain" showReset skipGate />
+      <OrthoStill src={src} label={label} objectFit="contain" showReset />
       {!ready && src && !error ? (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#d6d0c2]/75 text-[11px] font-semibold text-slate-600">
           Loading {label}…
@@ -451,15 +451,7 @@ export function OrthoStillSideBySide({
   )
 }
 
-export function OrthoStillSlider({
-  thenSrc,
-  nowSrc,
-  sliderPosition,
-  thenLabel,
-  nowLabel,
-  rangeLabel,
-  onSliderPosition,
-}: {
+type OrthoStillSliderProps = {
   thenSrc: string | null
   nowSrc: string | null
   sliderPosition: number
@@ -467,7 +459,25 @@ export function OrthoStillSlider({
   nowLabel?: string
   rangeLabel?: string
   onSliderPosition?: (pct: number) => void
-}) {
+}
+
+export function OrthoStillSlider(props: OrthoStillSliderProps) {
+  return (
+    <ViewerInteractionGate label="compare slider" className="relative min-h-0 w-full">
+      <OrthoStillSliderInner {...props} />
+    </ViewerInteractionGate>
+  )
+}
+
+function OrthoStillSliderInner({
+  thenSrc,
+  nowSrc,
+  sliderPosition,
+  thenLabel,
+  nowLabel,
+  rangeLabel,
+  onSliderPosition,
+}: OrthoStillSliderProps) {
   const [t, setT] = useState<Transform>(identity)
   const tRef = useRef(t)
   tRef.current = t
@@ -536,10 +546,14 @@ export function OrthoStillSlider({
     }
   }, [thenSrc])
 
+  const { allowInteract, active: viewerActive } = useViewerInteraction()
+  useViewerReset(() => setT({ ...identity }))
+
   useEffect(() => {
     const host = trackRef.current
     if (!host) return
     const onWheel = (e: WheelEvent) => {
+      if (!allowInteract()) return
       e.preventDefault()
       e.stopPropagation()
       const rect = host.getBoundingClientRect()
@@ -559,7 +573,7 @@ export function OrthoStillSlider({
     }
     host.addEventListener('wheel', onWheel, { passive: false })
     return () => host.removeEventListener('wheel', onWheel)
-  }, [])
+  }, [allowInteract])
 
   const moveSliderTo = (clientX: number) => {
     const el = trackRef.current
@@ -581,8 +595,8 @@ export function OrthoStillSlider({
       <div
         ref={trackRef}
         className="absolute inset-0 touch-none select-none bg-[#d6d0c2]"
-        data-lenis-prevent
-        style={{ cursor: panDragging.current ? 'grabbing' : 'grab' }}
+        data-lenis-prevent={viewerActive ? true : undefined}
+        style={{ cursor: panDragging.current ? 'grabbing' : viewerActive ? 'grab' : 'default' }}
         onPointerDown={(e) => {
           if (e.button !== 0) return
           if ((e.target as Element | null)?.closest?.('button')) return
@@ -593,6 +607,7 @@ export function OrthoStillSlider({
             moveSliderTo(e.clientX)
             return
           }
+          if (!allowInteract()) return
           panDragging.current = true
           last.current = { x: e.clientX, y: e.clientY }
           e.currentTarget.setPointerCapture(e.pointerId)

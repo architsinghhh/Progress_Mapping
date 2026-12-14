@@ -7,7 +7,7 @@ import { formatDate, formatMonthYear, cn } from '@/shared/lib/utils'
 import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
 import { StatusBadge } from '@/shared/ui/StatusBadge'
 import { WorkspaceNav } from '@/features/dashboard/WorkspaceNav'
-import { TimelapseBar } from '@/features/timelapse/TimelapseBar'
+import { TimelapseBar, useTimelapsePlayback } from '@/features/timelapse/TimelapseBar'
 import { useAuth } from '@/features/auth/AuthContext'
 import { filterAllowedProjects } from '@/features/auth/projectAccess'
 
@@ -24,6 +24,8 @@ export function AppHeader() {
   const [pinned, setPinned] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const sentinelRef = useRef<HTMLDivElement>(null)
+
+  useTimelapsePlayback()
 
   const mission = missions[activeMissionIndex]
   const otherProjects = useMemo(
@@ -190,7 +192,7 @@ export function AppHeader() {
               {user && !bypass ? (
                 <button
                   type="button"
-                  className="layer-chip inline-flex items-center gap-1.5"
+                  className="layer-chip layer-chip--logout inline-flex items-center gap-1.5"
                   title={user.email}
                   onClick={() => {
                     void logout().then(() => navigate('/login'))

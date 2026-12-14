@@ -16,10 +16,10 @@
   --color-coral: #dc2626;
   --color-amber: #d97706;
 
-  /* Schedule: Behind red · On time blue · Ahead green · Completed slate */
+  /* Schedule: Behind red · On time blue · Ahead orange · Completed green · Not started slate */
   --color-sched-behind: #dc2626;
   --color-sched-on-track: #2563eb;
-  --color-sched-ahead: #0d9488;
+  --color-sched-ahead: #ea580c;
   --color-sched-completed: #16a34a;
   --color-sched-not-started: #94a3b8;
 }
@@ -327,11 +327,22 @@ body {
 }
 
 .topbar-pinned .timelapse--compact {
-  gap: 0.25rem;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.45rem 0.55rem;
   padding: 0;
 }
 
 .topbar-pinned .timelapse__compact-head {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+}
+
+.topbar-pinned .timelapse__compact-label,
+.topbar-pinned .timelapse__day {
   display: none;
 }
 
@@ -551,6 +562,54 @@ body {
   border: 1px solid rgba(148, 163, 184, 0.32);
   background: linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(248, 250, 252, 0.88));
   box-shadow: 0 10px 24px rgba(15, 23, 42, 0.05);
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s ease;
+}
+
+button.portfolio-stat {
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+}
+
+button.portfolio-stat:hover,
+button.portfolio-stat--logout:hover {
+  border-color: rgba(37, 99, 235, 0.45);
+  background: linear-gradient(145deg, #eff6ff, #f8fafc);
+  box-shadow: 0 12px 28px rgba(37, 99, 235, 0.12);
+  transform: translateY(-1px);
+}
+
+button.portfolio-stat--logout:hover {
+  border-color: rgba(220, 38, 38, 0.4);
+  background: linear-gradient(145deg, #fef2f2, #fff7f7);
+  box-shadow: 0 12px 28px rgba(220, 38, 38, 0.12);
+}
+
+button.portfolio-stat:hover strong {
+  color: #1e40af;
+}
+
+button.portfolio-stat--logout:hover strong {
+  color: #b91c1c;
+}
+
+button.portfolio-stat:hover span {
+  color: #3b82f6;
+}
+
+button.portfolio-stat--logout:hover span {
+  color: #dc2626;
+}
+
+button.portfolio-stat:focus-visible {
+  outline: 2px solid rgba(37, 99, 235, 0.45);
+  outline-offset: 2px;
 }
 
 .portfolio-stat strong {
@@ -1231,6 +1290,10 @@ body {
   color: rgba(186, 230, 253, 0.78);
 }
 
+.workspace-drawer__link--soon {
+  opacity: 0.92;
+}
+
 .workspace-drawer__link-pill {
   flex-shrink: 0;
   margin-top: 0.15rem;
@@ -1243,6 +1306,12 @@ body {
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #e0f2fe;
+}
+
+.workspace-drawer__link-pill--soon {
+  background: rgba(251, 191, 36, 0.16);
+  border-color: rgba(251, 191, 36, 0.38);
+  color: #fde68a;
 }
 
 .workspace-drawer__footer {
@@ -2402,6 +2471,122 @@ body {
   color: #b42318;
 }
 
+.login-contact {
+  margin-top: 1.35rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid rgba(18, 51, 71, 0.1);
+}
+
+.login-contact__title {
+  margin: 0;
+  font-family: Outfit, system-ui, sans-serif;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--login-deep);
+}
+
+.login-contact__lead {
+  margin: 0.4rem 0 0.75rem;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: rgba(11, 28, 44, 0.62);
+}
+
+.login-contact__links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.login-contact__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: fit-content;
+  font-size: 0.86rem;
+  font-weight: 650;
+  color: var(--login-ink);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.login-contact__link:hover {
+  color: var(--login-sky);
+}
+
+.sales-soon {
+  max-width: 42rem;
+  margin: 0.25rem 0 1rem;
+  padding: 1.35rem 1.4rem 1.45rem;
+  border-radius: 1.1rem;
+  border: 1px solid rgba(148, 163, 184, 0.32);
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(248, 250, 252, 0.92)),
+    radial-gradient(circle at 12% 0%, rgba(14, 165, 233, 0.08), transparent 55%);
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.06);
+}
+
+.sales-soon__eyebrow {
+  margin: 0;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #d97706;
+}
+
+.sales-soon__title {
+  margin: 0.45rem 0 0.55rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 3vw, 1.7rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: #0f172a;
+  line-height: 1.15;
+}
+
+.sales-soon__lead {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: #475569;
+}
+
+.sales-soon__list {
+  margin: 1rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.sales-soon__list li {
+  padding: 0.75rem 0.85rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(255, 255, 255, 0.72);
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: #334155;
+}
+
+.sales-soon__list strong {
+  display: block;
+  margin-bottom: 0.2rem;
+  font-size: 0.82rem;
+  font-weight: 750;
+  color: #0f172a;
+}
+
+.sales-soon__footnote {
+  margin: 1rem 0 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: #64748b;
+}
+
 .login-panel__switch {
   margin: 1.15rem 0 0;
   text-align: center;
@@ -2749,6 +2934,28 @@ body {
   color: #64748b;
 }
 
+.app-brand-footer__contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem 1rem;
+  margin-top: 0.45rem;
+}
+
+.app-brand-footer__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #334155;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.app-brand-footer__link:hover {
+  color: #1d4ed8;
+}
+
 /* ── Layer chips / buttons ─────────────────────────────────────────────────── */
 
 .chip-row {
@@ -2777,6 +2984,12 @@ body {
   background: #eff6ff;
 }
 
+.layer-chip--logout:hover {
+  border-color: rgba(220, 38, 38, 0.4);
+  color: #b91c1c;
+  background: #fef2f2;
+}
+
 .layer-chip.is-active {
   border-color: rgba(14, 165, 233, 0.45);
   background: rgba(224, 242, 254, 0.95);
@@ -2789,7 +3002,7 @@ body {
   color: #92400e;
 }
 
-/* ── Status badges (Behind=red · On time=blue · Ahead=green · Done=slate) ── */
+/* ── Status badges (Behind=red · On time=blue · Ahead=orange · Done=green) ── */
 
 .status-badge {
   display: inline-flex;
@@ -2824,9 +3037,9 @@ body {
 }
 
 .status-ahead {
-  color: #0f766e;
-  background: rgba(13, 148, 136, 0.12);
-  border-color: rgba(13, 148, 136, 0.32);
+  color: #c2410c;
+  background: rgba(234, 88, 12, 0.12);
+  border-color: rgba(234, 88, 12, 0.35);
 }
 
 .status-completed {

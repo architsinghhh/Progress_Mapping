@@ -1,9 +1,15 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { KeyRound, Sparkles, X } from 'lucide-react'
+import { KeyRound, Mail, Phone, Sparkles, X } from 'lucide-react'
 import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
-import { AJNHAWK_PRODUCT_NAME, AJNHAWK_TAGLINE } from '@/shared/lib/branding'
+import {
+  AJNHAWK_CONTACT_EMAIL,
+  AJNHAWK_CONTACT_LABEL,
+  AJNHAWK_CONTACT_PHONE,
+  AJNHAWK_PRODUCT_NAME,
+  AJNHAWK_TAGLINE,
+} from '@/shared/lib/branding'
 import { useAuth } from '@/features/auth/AuthContext'
 
 const DEMO_USER = 'ajnhawk'
@@ -143,6 +149,26 @@ export function LoginPage() {
               {busy ? 'Please wait…' : 'Enter workspace'}
             </button>
           </form>
+
+          <div className="login-contact">
+            <p className="login-contact__title">{AJNHAWK_CONTACT_LABEL}</p>
+            <p className="login-contact__lead">
+              Demo access, project onboarding, or sales publishing — reach the Ajnhawk team.
+            </p>
+            <div className="login-contact__links">
+              <a href={`mailto:${AJNHAWK_CONTACT_EMAIL}`} className="login-contact__link">
+                <Mail className="size-3.5 shrink-0" aria-hidden />
+                {AJNHAWK_CONTACT_EMAIL}
+              </a>
+              <a
+                href={`tel:${AJNHAWK_CONTACT_PHONE.replace(/\s+/g, '')}`}
+                className="login-contact__link"
+              >
+                <Phone className="size-3.5 shrink-0" aria-hidden />
+                {AJNHAWK_CONTACT_PHONE}
+              </a>
+            </div>
+          </div>
         </motion.section>
       </div>
 

@@ -7,6 +7,7 @@ import {
   Home,
   Layers,
   Mountain,
+  Store,
   X,
 } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
@@ -21,6 +22,7 @@ const tabs: {
   label: string
   hint: string
   icon: typeof Home
+  soon?: boolean
 }[] = [
   { id: 'overview', label: 'Home', hint: 'Ortho, zones & live KPIs', icon: Home },
   {
@@ -40,6 +42,13 @@ const tabs: {
     label: 'Site Preparation',
     hint: 'Master plan & DEM stills',
     icon: Mountain,
+  },
+  {
+    id: 'sales',
+    label: 'Sales',
+    hint: 'Sold inventory & buyer walkthroughs',
+    icon: Store,
+    soon: true,
   },
 ]
 
@@ -256,7 +265,11 @@ export function WorkspaceNav({ hostDrawer = false }: WorkspaceNavProps) {
                     <motion.button
                       key={tab.id}
                       type="button"
-                      className={cn('workspace-drawer__link', isActive && 'is-active')}
+                      className={cn(
+                        'workspace-drawer__link',
+                        isActive && 'is-active',
+                        tab.soon && 'workspace-drawer__link--soon',
+                      )}
                       aria-current={isActive ? 'page' : undefined}
                       initial={{ opacity: 0, x: -14 }}
                       animate={{ opacity: 1, x: 0 }}
@@ -270,7 +283,11 @@ export function WorkspaceNav({ hostDrawer = false }: WorkspaceNavProps) {
                         <span className="workspace-drawer__link-label">{tab.label}</span>
                         <span className="workspace-drawer__link-hint">{tab.hint}</span>
                       </span>
-                      {isActive ? (
+                      {tab.soon ? (
+                        <span className="workspace-drawer__link-pill workspace-drawer__link-pill--soon">
+                          Soon
+                        </span>
+                      ) : isActive ? (
                         <span className="workspace-drawer__link-pill">Now</span>
                       ) : null}
                     </motion.button>

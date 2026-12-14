@@ -2,7 +2,7 @@ import { motion } from 'framer-motion'
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/shared/lib/utils'
 import { Play, Pause } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 
 type Props = {
   /** Slim mode when header is scrolled */
@@ -11,20 +11,33 @@ type Props = {
   embedded?: boolean
 }
 
+/** Run once near the header so play keeps working across full ↔ pinned timeline mounts. */
+export function useTimelapsePlayback() {
+  const playing = useAppStore((s) => s.timelapsePlaying)
+  const missionCount = useAppStore((s) => s.missions.length)
+
+  useEffect(() => {
+    if (!playing || missionCount === 0) return
+    const id = window.setInterval(() => {
+      const { activeMissionIndex, compareThenIndex, missions } = useAppStore.getState()
+      if (missions.length === 0) return
+      const next = (activeMissionIndex + 1) % missions.length
+      useAppStore.setState({
+        activeMissionIndex: next,
+        compareNowIndex: next,
+        compareThenIndex: compareThenIndex >= next ? Math.max(0, next - 1) : compareThenIndex,
+      })
+    }, 1600)
+    return () => window.clearInterval(id)
+  }, [playing, missionCount])
+}
+
 export function TimelapseBar({ compact = false, embedded = false }: Props) {
   const missions = useAppStore((s) => s.missions)
   const activeMissionIndex = useAppStore((s) => s.activeMissionIndex)
   const setMissionIndex = useAppStore((s) => s.setMissionIndex)
-  const [playing, setPlaying] = useState(false)
-
-  useEffect(() => {
-    if (!playing || missions.length === 0) return
-    const id = window.setInterval(() => {
-      const current = useAppStore.getState().activeMissionIndex
-      setMissionIndex((current + 1) % missions.length)
-    }, 1600)
-    return () => window.clearInterval(id)
-  }, [playing, missions.length, setMissionIndex])
+  const playing = useAppStore((s) => s.timelapsePlaying)
+  const setTimelapsePlaying = useAppStore((s) => s.setTimelapsePlaying)
 
   if (missions.length === 0) return null
 
@@ -45,7 +58,7 @@ export function TimelapseBar({ compact = false, embedded = false }: Props) {
           <div className="timelapse__controls">
             <button
               type="button"
-              onClick={() => setPlaying((p) => !p)}
+              onClick={() => setTimelapsePlaying(!playing)}
               className="play-btn"
               aria-label={playing ? 'Pause timelapse' : 'Play timelapse'}
             >
@@ -61,7 +74,7 @@ export function TimelapseBar({ compact = false, embedded = false }: Props) {
         <div className="timelapse__compact-head">
           <button
             type="button"
-            onClick={() => setPlaying((p) => !p)}
+            onClick={() => setTimelapsePlaying(!playing)}
             className="play-btn play-btn--sm"
             aria-label={playing ? 'Pause' : 'Play'}
           >
@@ -86,7 +99,6 @@ export function TimelapseBar({ compact = false, embedded = false }: Props) {
                 <button
                   type="button"
                   onClick={() => {
-                    setPlaying(false)
                     setMissionIndex(i)
                   }}
                   className={cn('timelapse__step-btn', isActive && 'is-active', isPast && 'is-past')}

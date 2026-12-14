@@ -1,8 +1,18 @@
 import { Panel } from '@/shared/ui/Panel'
 import { CONSTRUCTION_STAGES } from '@/entities/constructionStages'
-import { cn } from '@/shared/lib/utils'
+import { cn, SCHEDULE_COLORS, scheduleStatusFromProgress } from '@/shared/lib/utils'
+import type { ScheduleStatus } from '@/entities/types'
 import { useAppStore } from '@/store/appStore'
 import { SAGE_GANTT_META, SAGE_GANTT_ROWS } from '@/services/mocks/sageGantt'
+import { ScheduleLegend } from '@/shared/ui/ScheduleLegend'
+
+function demoGanttStatus(start: number, end: number, currentStage: number): ScheduleStatus {
+  if (end < currentStage) return 'completed'
+  if (start > currentStage) return 'not_started'
+  if (currentStage === end && start < currentStage) return 'ahead'
+  if (currentStage > start + 1 && end >= currentStage) return 'behind'
+  return 'on_track'
+}
 
 const COMP_LABEL: Record<string, string> = {
   residential: 'Residential',
@@ -13,26 +23,26 @@ const COMP_LABEL: Record<string, string> = {
 }
 
 const MALL_GANTT = [
-  { id: 'retail', label: 'Retail / Hyper', color: '#ea580c', start: 1, end: 5 },
-  { id: 'atrium', label: 'Atrium F&B', color: '#b45309', start: 2, end: 5 },
-  { id: 'cinema', label: 'IMAX / Cinema', color: '#c2410c', start: 3, end: 6 },
-  { id: 'park', label: 'Basement park', color: '#9a3412', start: 1, end: 4 },
-  { id: 'fun', label: 'Rooftop Fun', color: '#f59e0b', start: 5, end: 6 },
+  { id: 'retail', label: 'Retail / Hyper', start: 1, end: 5 },
+  { id: 'atrium', label: 'Atrium F&B', start: 2, end: 5 },
+  { id: 'cinema', label: 'IMAX / Cinema', start: 3, end: 6 },
+  { id: 'park', label: 'Basement park', start: 1, end: 4 },
+  { id: 'fun', label: 'Rooftop Fun', start: 5, end: 6 },
 ]
 
 const SOCIETY_GANTT = [
-  { id: 'wa', label: 'Wing A', color: '#059669', start: 1, end: 6 },
-  { id: 'wb', label: 'Wing B', color: '#047857', start: 1, end: 6 },
-  { id: 'club', label: 'Club / Lagoon', color: '#10b981', start: 3, end: 5 },
-  { id: 'ev', label: 'EV Podium', color: '#34d399', start: 4, end: 6 },
+  { id: 'wa', label: 'Wing A', start: 1, end: 6 },
+  { id: 'wb', label: 'Wing B', start: 1, end: 6 },
+  { id: 'club', label: 'Club / Lagoon', start: 3, end: 5 },
+  { id: 'ev', label: 'EV Podium', start: 4, end: 6 },
 ]
 
 const TOWNSHIP_GANTT = [
-  { id: 'res', label: 'Residential', color: '#0ea5e9', start: 1, end: 6 },
-  { id: 'com', label: 'Commercial', color: '#d97706', start: 3, end: 4 },
-  { id: 'open', label: 'Open Spaces', color: '#7c3aed', start: 5, end: 6 },
-  { id: 'amn', label: 'Amenities', color: '#dc2626', start: 5, end: 6 },
-  { id: 'club', label: 'Club House', color: '#059669', start: 5, end: 6 },
+  { id: 'res', label: 'Residential', start: 1, end: 6 },
+  { id: 'com', label: 'Commercial', start: 3, end: 4 },
+  { id: 'open', label: 'Open Spaces', start: 5, end: 6 },
+  { id: 'amn', label: 'Amenities', start: 5, end: 6 },
+  { id: 'club', label: 'Club House', start: 5, end: 6 },
 ]
 
 function SageStageMatrix() {
@@ -276,38 +286,43 @@ function SageGanttPanel() {
           </span>
         ))}
       </div>
-      {SAGE_GANTT_ROWS.map((row) => (
-        <div key={row.id} className="flex items-center gap-2">
-          <div
-            className="w-[8.25rem] shrink-0 truncate text-[11px] font-semibold text-slate-700"
-            title={row.label}
-          >
-            {row.label}
-          </div>
-          <div className="relative h-7 flex-1 rounded-md bg-slate-100/80">
+      {SAGE_GANTT_ROWS.map((row) => {
+        const status = scheduleStatusFromProgress(row.progress, row.startIso, row.endIso)
+        const color = SCHEDULE_COLORS[status]
+        return (
+          <div key={row.id} className="flex items-center gap-2">
             <div
-              className="absolute top-1 bottom-1 overflow-hidden rounded-md"
-              style={{
-                left: `${row.startPct}%`,
-                width: `${row.widthPct}%`,
-                background: `linear-gradient(90deg, ${row.color}, ${row.color}99)`,
-              }}
-              title={`${row.startIso} → ${row.endIso} · ${row.progress}%`}
+              className="w-[8.25rem] shrink-0 truncate text-[11px] font-semibold text-slate-700"
+              title={row.label}
             >
-              <div
-                className="h-full bg-white/35"
-                style={{ width: `${Math.min(100, row.progress)}%` }}
-              />
+              {row.label}
             </div>
-            <span className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 text-[9px] font-bold tabular-nums text-slate-600">
-              {row.progress}%
-            </span>
+            <div className="relative h-7 flex-1 rounded-md bg-slate-100/80">
+              <div
+                className="absolute top-1 bottom-1 overflow-hidden rounded-md"
+                style={{
+                  left: `${row.startPct}%`,
+                  width: `${row.widthPct}%`,
+                  background: `linear-gradient(90deg, ${color}, ${color}99)`,
+                }}
+                title={`${row.startIso} → ${row.endIso} · ${row.progress}% · ${status}`}
+              >
+                <div
+                  className="h-full bg-white/35"
+                  style={{ width: `${Math.min(100, row.progress)}%` }}
+                />
+              </div>
+              <span className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 text-[9px] font-bold tabular-nums text-slate-600">
+                {row.progress}%
+              </span>
+            </div>
           </div>
-        </div>
-      ))}
+        )
+      })}
+      <ScheduleLegend className="pt-1" />
       <p className="pt-1 text-[10px] leading-relaxed text-slate-500">
-        Timeline {SAGE_GANTT_META.projectStart} → {SAGE_GANTT_META.projectEnd}. Bar length =
-        planned window; lighter fill ≈ actual % from Excel.
+        Timeline {SAGE_GANTT_META.projectStart} → {SAGE_GANTT_META.projectEnd}. Bar colour =
+        schedule status (red / orange / green / blue); lighter fill ≈ actual % from Excel.
       </p>
     </Panel>
   )
@@ -356,28 +371,34 @@ export function StageGanttPanel() {
           </span>
         ))}
       </div>
-      {rows.map((row) => (
-        <div key={row.id} className="flex items-center gap-2">
-          <div className="w-[7rem] shrink-0 truncate text-[11px] font-semibold text-slate-700">
-            {row.label}
+      {rows.map((row) => {
+        const status = demoGanttStatus(row.start, row.end, currentStage)
+        const color = SCHEDULE_COLORS[status]
+        return (
+          <div key={row.id} className="flex items-center gap-2">
+            <div className="w-[7rem] shrink-0 truncate text-[11px] font-semibold text-slate-700">
+              {row.label}
+            </div>
+            <div className="relative h-7 flex-1 rounded-md bg-slate-100/80">
+              <div
+                className="absolute top-1 bottom-1 rounded-md opacity-90"
+                style={{
+                  left: `${((row.start - 1) / colCount) * 100}%`,
+                  width: `${((row.end - row.start + 1) / colCount) * 100}%`,
+                  background: `linear-gradient(90deg, ${color}, ${color}cc)`,
+                }}
+                title={status}
+              />
+              <div
+                className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-sky-500"
+                style={{ left: `${((currentStage - 0.5) / colCount) * 100}%` }}
+                title={`Survey Stage ${currentStage}`}
+              />
+            </div>
           </div>
-          <div className="relative h-7 flex-1 rounded-md bg-slate-100/80">
-            <div
-              className="absolute top-1 bottom-1 rounded-md opacity-90"
-              style={{
-                left: `${((row.start - 1) / colCount) * 100}%`,
-                width: `${((row.end - row.start + 1) / colCount) * 100}%`,
-                background: `linear-gradient(90deg, ${row.color}, ${row.color}cc)`,
-              }}
-            />
-            <div
-              className="pointer-events-none absolute top-0 bottom-0 w-0.5 bg-sky-500"
-              style={{ left: `${((currentStage - 0.5) / colCount) * 100}%` }}
-              title={`Survey Stage ${currentStage}`}
-            />
-          </div>
-        </div>
-      ))}
+        )
+      })}
+      <ScheduleLegend className="pt-1" />
     </Panel>
   )
 }

@@ -126,6 +126,8 @@ export function ViewerInteractionGate({
     return false
   }, [id, showHint])
 
+  const lastTapRef = useRef(0)
+
   useEffect(() => {
     if (!active) return
     const onPointerDown = (e: PointerEvent) => {
@@ -186,12 +188,24 @@ export function ViewerInteractionGate({
           e.stopPropagation()
           activate()
         }}
+        onPointerUp={(e) => {
+          if (e.pointerType !== 'touch') return
+          if ((e.target as Element | null)?.closest?.('button, .compare-handle, a, input')) return
+          const now = Date.now()
+          if (now - lastTapRef.current < 340) {
+            e.preventDefault()
+            activate()
+            lastTapRef.current = 0
+          } else {
+            lastTapRef.current = now
+          }
+        }}
       >
         {children}
 
         {!active ? (
           <div className="viewer-interaction__badge" aria-hidden>
-            Double-click to control
+            Double-click / double-tap to control
           </div>
         ) : (
           <div className="viewer-interaction__badge is-live" aria-hidden>
@@ -203,7 +217,8 @@ export function ViewerInteractionGate({
           <div className="viewer-interaction__hint" role="status">
             <MousePointerClick className="size-4 shrink-0" />
             <span>
-              Double-click this {label} to zoom and pan. Casual scrolling won&apos;t change the view.
+              Double-click or double-tap this {label} to zoom and pan. Casual scrolling won&apos;t
+              change the view.
             </span>
           </div>
         ) : null}
