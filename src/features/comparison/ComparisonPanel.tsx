@@ -382,6 +382,7 @@ export function ComparisonPanel() {
 
       {surveyMode === 'ortho' && viewLayout === 'slider' && surveyOrthos ? (
         <OrthoStillSlider
+          key={`ortho-slider:${thenOrthoSrc}:${nowOrthoSrc}`}
           thenSrc={thenOrthoSrc}
           nowSrc={nowOrthoSrc}
           sliderPosition={sliderPosition}
@@ -392,6 +393,7 @@ export function ComparisonPanel() {
         />
       ) : surveyMode === 'ortho' && viewLayout === 'side' && surveyOrthos ? (
         <OrthoStillSideBySide
+          key={`ortho-side:${thenOrthoSrc}:${nowOrthoSrc}`}
           thenSrc={thenOrthoSrc}
           nowSrc={nowOrthoSrc}
           thenLabel={labels.before}
@@ -399,6 +401,7 @@ export function ComparisonPanel() {
         />
       ) : useDemStills && viewLayout === 'slider' ? (
         <OrthoStillSlider
+          key={`dem-slider:${thenDemSrc}:${nowDemSrc}`}
           thenSrc={thenDemSrc}
           nowSrc={nowDemSrc}
           sliderPosition={sliderPosition}
@@ -409,6 +412,7 @@ export function ComparisonPanel() {
         />
       ) : useDemStills && viewLayout === 'side' ? (
         <OrthoStillSideBySide
+          key={`dem-side:${thenDemSrc}:${nowDemSrc}`}
           thenSrc={thenDemSrc}
           nowSrc={nowDemSrc}
           thenLabel={labels.before}

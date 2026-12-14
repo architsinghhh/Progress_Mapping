@@ -309,6 +309,7 @@ function OrthoStillInner({
     >
       {src ? (
         <img
+          key={src}
           src={src}
           alt={label ?? 'Ortho'}
           className={cn(
@@ -620,22 +621,21 @@ export function OrthoStillSlider({
           panDragging.current = false
         }}
       >
-        {/* Now = full base layer (right of wipe) */}
-        {nowSrc ? (
+        {/* Now = full base layer (right of wipe). key=src drops stale ortho when switching to DEM. */}
+        {nowSrc && nowReady && !nowError ? (
           <img
+            key={nowSrc}
             src={nowSrc}
             alt={nowLabel ?? 'Now'}
             className="pointer-events-none absolute inset-0 h-full w-full origin-center object-contain"
             style={imgStyle}
             draggable={false}
             decoding="async"
-            onLoad={() => setNowReady(true)}
-            onError={() => setNowError(true)}
           />
         ) : null}
-        {!nowReady && nowSrc && !nowError ? (
+        {nowSrc && !nowReady && !nowError ? (
           <div
-            className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center text-[11px] font-semibold text-slate-600"
+            className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center bg-[#d6d0c2] text-[11px] font-semibold text-slate-600"
             style={{ clipPath: `inset(0 0 0 ${sliderPosition}%)` }}
           >
             <span className="rounded-md bg-white/85 px-2 py-1 shadow-sm">
@@ -654,26 +654,30 @@ export function OrthoStillSlider({
 
         {/* Then = clipped left of wipe */}
         <div
-          className="absolute inset-0 overflow-hidden"
+          className="absolute inset-0 z-[1] overflow-hidden bg-[#d6d0c2]"
           style={{ clipPath: `inset(0 ${100 - sliderPosition}% 0 0)` }}
         >
-          {thenSrc ? (
+          {thenSrc && thenReady && !thenError ? (
             <img
+              key={thenSrc}
               src={thenSrc}
               alt={thenLabel ?? 'Then'}
               className="pointer-events-none absolute inset-0 h-full w-full origin-center object-contain"
               style={imgStyle}
               draggable={false}
               decoding="async"
-              onLoad={() => setThenReady(true)}
-              onError={() => setThenError(true)}
             />
           ) : null}
-          {!thenReady && thenSrc && !thenError ? (
+          {thenSrc && !thenReady && !thenError ? (
             <div className="pointer-events-none absolute inset-0 z-[5] flex items-center justify-center text-[11px] font-semibold text-slate-600">
               <span className="rounded-md bg-white/85 px-2 py-1 shadow-sm">
                 Loading {thenLabel ?? 'Then'}…
               </span>
+            </div>
+          ) : null}
+          {thenError ? (
+            <div className="absolute inset-0 z-[5] flex items-center justify-center bg-rose-50/90 px-4 text-center text-[11px] text-rose-800">
+              Could not load {thenLabel ?? 'Then'} survey still
             </div>
           ) : null}
         </div>
