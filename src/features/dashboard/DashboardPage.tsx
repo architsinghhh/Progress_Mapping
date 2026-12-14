@@ -51,7 +51,8 @@ function BootScreen({ label }: { label?: string }) {
 function HomeTab() {
   return (
     <div className="flex flex-col gap-5">
-      <div className="min-h-[560px] h-[min(70vh,640px)] [&>*]:h-full">
+      {/* Desktop: fixed viewport split. Mobile: grow with content so township list isn't crushed. */}
+      <div className="site-plan-home-shell min-h-[560px] h-[min(70vh,640px)] max-lg:h-auto max-lg:min-h-0 [&>*]:h-full max-lg:[&>*]:h-auto">
         <SitePlanPanel />
       </div>
       <div className="min-h-[360px] [&>*]:min-h-[360px]">

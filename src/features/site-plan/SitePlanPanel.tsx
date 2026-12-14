@@ -496,13 +496,13 @@ export function SitePlanPanel() {
           </button>
         </div>
       }
-      className="h-full"
-      bodyClassName="relative flex h-full min-h-0 flex-col gap-0 p-3"
+      className="h-full max-lg:h-auto"
+      bodyClassName="relative flex h-full min-h-0 flex-col gap-0 p-3 max-lg:h-auto"
     >
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 max-lg:flex-none lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_340px]">
       <div
         className={cn(
-          'viz-frame site-plan-frame relative min-h-[min(62vh,520px)] w-full overflow-hidden sm:min-h-[420px] lg:min-h-0 lg:h-full',
+          'viz-frame site-plan-frame relative min-h-[min(48vh,420px)] w-full overflow-hidden sm:min-h-[420px] lg:min-h-0 lg:h-full',
           pulseCriticalPath && 'viz-frame--pulse',
         )}
       >
@@ -537,12 +537,12 @@ export function SitePlanPanel() {
         </AnimatePresence>
       </div>
 
-      <div className="flex min-h-0 w-full flex-col overflow-hidden">
-        <div className="mb-2 flex items-center justify-between gap-2">
+      <div className="site-plan-zone-rail flex w-full flex-col overflow-hidden max-lg:min-h-[min(52vh,420px)] lg:min-h-0">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
           <p className="text-[10px] font-bold tracking-wide text-slate-400 uppercase">
             {componentLabel}
           </p>
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {selectedZone && (
               <span className="inline-flex max-w-[11rem] items-center truncate rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-800 ring-1 ring-sky-200/80 sm:max-w-none">
                 Selected · {selectedZone.name}
@@ -573,7 +573,7 @@ export function SitePlanPanel() {
         </div>
 
         {selectedVilla ? (
-          <div className="mb-2 rounded-xl border border-sky-200 bg-sky-50/80 px-3 py-2.5">
+          <div className="mb-2 shrink-0 rounded-xl border border-sky-200 bg-sky-50/80 px-3 py-2.5">
             <p className="text-[10px] font-bold tracking-wide text-sky-700 uppercase">
               Villa {selectedVilla.wing}
             </p>
@@ -621,7 +621,7 @@ export function SitePlanPanel() {
             <p className="mt-2 text-[9px] text-slate-400">From Excel · click another box on the map</p>
           </div>
         ) : selectedParentZone ? (
-          <div className="mb-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2.5">
+          <div className="mb-2 shrink-0 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2.5">
             <p className="text-[10px] font-bold tracking-wide text-amber-800 uppercase">
               Parent zone
             </p>
@@ -642,7 +642,10 @@ export function SitePlanPanel() {
           </div>
         ) : null}
 
-        <div className="scrollbar-thin flex min-h-0 flex-1 flex-col gap-1.5 overflow-auto pr-0.5">
+        <div
+          className="scrollbar-thin flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain pr-0.5 max-lg:min-h-[220px]"
+          data-lenis-prevent
+        >
           {scaledZones.map((zone) => {
             const active = zone.id === selectedZoneId
             const fp = fpFor(zone.id)

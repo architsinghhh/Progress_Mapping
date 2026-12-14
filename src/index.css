@@ -3194,7 +3194,7 @@ button.portfolio-stat:focus-visible {
   }
 
   .site-plan-frame {
-    min-height: min(62vh, 520px);
+    min-height: min(48vh, 420px);
   }
 
   .compare-frame,
@@ -3915,6 +3915,24 @@ button.schedule-legend__item.is-active {
 .site-plan-frame {
   background: #d6d0c2;
   min-height: 420px;
+}
+
+@media (max-width: 1023px) {
+  .site-plan-home-shell {
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  .site-plan-zone-rail {
+    min-height: min(52vh, 420px);
+    margin-top: 0.15rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid rgba(148, 163, 184, 0.28);
+  }
+
+  .site-plan-frame {
+    min-height: min(48vh, 420px);
+  }
 }
 
 .gantt-year-rail {
