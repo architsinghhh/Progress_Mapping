@@ -21,7 +21,6 @@ import {
 import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
 import { AppBrandFooter } from '@/shared/ui/AppBrandFooter'
 import {
-  AJNHAWK_COMPANY_NAME,
   AJNHAWK_PORTFOLIO_LEAD,
   AJNHAWK_PRODUCT_NAME,
 } from '@/shared/lib/branding'
@@ -267,7 +266,6 @@ export function ProjectPortfolioPage() {
           <div className="portfolio-hero__brand">
             <AjnhawkLogo size="lg" className="portfolio-hero__logo" />
             <div className="min-w-0">
-              <p className="portfolio-hero__brand-name">{AJNHAWK_COMPANY_NAME}</p>
               <p className="badge">{AJNHAWK_PRODUCT_NAME}</p>
               <h1 className="portfolio-hero__title">
                 {showBuilders

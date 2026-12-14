@@ -3,7 +3,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { KeyRound, Sparkles, X } from 'lucide-react'
 import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
-import { AJNHAWK_COMPANY_NAME, AJNHAWK_PRODUCT_NAME, AJNHAWK_TAGLINE } from '@/shared/lib/branding'
+import { AJNHAWK_PRODUCT_NAME, AJNHAWK_TAGLINE } from '@/shared/lib/branding'
 import { useAuth } from '@/features/auth/AuthContext'
 
 const DEMO_USER = 'ajnhawk'
@@ -82,7 +82,6 @@ export function LoginPage() {
         >
           {/* Logo artwork already includes the Ajnhawk wordmark — no second label. */}
           <AjnhawkLogo size="lg" className="login-brand__logo" />
-          <p className="login-brand__company">{AJNHAWK_COMPANY_NAME}</p>
           <p className="login-brand__product">{AJNHAWK_PRODUCT_NAME}</p>
           <h1 className="login-brand__title">
             Construction progress,

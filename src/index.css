@@ -516,16 +516,6 @@ body {
   flex-shrink: 0;
 }
 
-.portfolio-hero__brand-name {
-  margin: 0 0 0.15rem;
-  font-family: var(--font-display);
-  font-size: clamp(1.55rem, 4.2vw, 2.15rem);
-  font-weight: 800;
-  letter-spacing: -0.045em;
-  line-height: 1.02;
-  color: #0f172a;
-}
-
 .portfolio-hero__title {
   margin: 0.55rem 0 0.35rem;
   font-family: var(--font-display);
@@ -2086,16 +2076,6 @@ body {
   max-width: 14rem;
 }
 
-.login-brand__company {
-  margin: 0.35rem 0 0.35rem;
-  font-family: Outfit, system-ui, sans-serif;
-  font-size: clamp(1.65rem, 4.5vw, 2.15rem);
-  font-weight: 800;
-  letter-spacing: -0.045em;
-  line-height: 1.02;
-  color: var(--login-ink);
-}
-
 .login-brand__product {
   margin: 0 0 0.85rem;
   font-size: 0.72rem;
@@ -2519,10 +2499,6 @@ body {
   .login-brand__title {
     max-width: 14ch;
     font-size: clamp(1.85rem, 8vw, 2.6rem);
-  }
-
-  .login-brand__company {
-    font-size: clamp(1.45rem, 6vw, 1.85rem);
   }
 
   .login-brand__title {

@@ -12,7 +12,7 @@ import {
 import { cn } from '@/shared/lib/utils'
 import { forceUnlockBodyScroll } from '@/shared/lib/bodyScrollLock'
 import { useOverlayScrollLock } from '@/shared/lib/useOverlayScrollLock'
-import { AJNHAWK_COMPANY_NAME, AJNHAWK_TAGLINE } from '@/shared/lib/branding'
+import { AJNHAWK_PRODUCT_NAME, AJNHAWK_TAGLINE } from '@/shared/lib/branding'
 import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
 import { useAppStore, type WorkspaceTab } from '@/store/appStore'
 
@@ -216,7 +216,7 @@ export function WorkspaceNav({ hostDrawer = false }: WorkspaceNavProps) {
               <div className="workspace-drawer__brand">
                 <AjnhawkLogo size="sm" className="workspace-drawer__logo" />
                 <div className="min-w-0 flex-1">
-                  <p className="workspace-drawer__brand-name">{AJNHAWK_COMPANY_NAME}</p>
+                  <p className="workspace-drawer__brand-name">{AJNHAWK_PRODUCT_NAME}</p>
                   <p className="workspace-drawer__brand-tag">{AJNHAWK_TAGLINE}</p>
                 </div>
                 <button
