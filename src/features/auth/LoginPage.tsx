@@ -3,11 +3,13 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
 import { KeyRound, X } from 'lucide-react'
 import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
-import { AJNHAWK_COMPANY_NAME, AJNHAWK_TAGLINE } from '@/shared/lib/branding'
+import { AJNHAWK_TAGLINE } from '@/shared/lib/branding'
 import { useAuth } from '@/features/auth/AuthContext'
 
 const DEMO_USER = 'ajnhawk'
 const DEMO_PASS = 'ajnhawk'
+
+const ease = [0.22, 1, 0.36, 1] as const
 
 export function LoginPage() {
   const { user, loading, login } = useAuth()
@@ -22,7 +24,7 @@ export function LoginPage() {
   const [showDemoToast, setShowDemoToast] = useState(false)
 
   useEffect(() => {
-    const show = window.setTimeout(() => setShowDemoToast(true), 450)
+    const show = window.setTimeout(() => setShowDemoToast(true), 700)
     return () => window.clearTimeout(show)
   }, [])
 
@@ -71,12 +73,12 @@ export function LoginPage() {
       <div className="login-shell__layout">
         <motion.section
           className="login-brand"
-          initial={{ opacity: 0, y: 18 }}
+          initial={{ opacity: 0, y: 22 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+          transition={{ duration: 0.65, ease }}
         >
+          {/* Logo artwork already includes the Ajnhawk wordmark — no second label. */}
           <AjnhawkLogo size="lg" className="login-brand__logo" />
-          <p className="login-brand__eyebrow">{AJNHAWK_COMPANY_NAME}</p>
           <h1 className="login-brand__title">
             Construction
             <span>progress,</span>
@@ -87,13 +89,14 @@ export function LoginPage() {
 
         <motion.section
           className="login-panel"
-          initial={{ opacity: 0, x: 28 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.55, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
+          initial={{ opacity: 0, y: 18, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.55, delay: 0.1, ease }}
         >
           <div className="login-panel__head">
-            <h2>Welcome back</h2>
-            <p>Sign in with your email or ID. Access is invite-only via your admin.</p>
+            <p className="login-panel__eyebrow">Progress Mapping</p>
+            <h2>Sign in</h2>
+            <p>Enter with your email or ID. Access is invite-only.</p>
           </div>
 
           <form className="login-form" onSubmit={(e) => void onSubmit(e)}>
@@ -120,7 +123,15 @@ export function LoginPage() {
               />
             </label>
 
-            {error ? <p className="login-form__error">{error}</p> : null}
+            {error ? (
+              <motion.p
+                className="login-form__error"
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+              >
+                {error}
+              </motion.p>
+            ) : null}
 
             <button type="submit" className="auth-submit" disabled={busy || loading}>
               {busy ? 'Please wait…' : 'Enter workspace'}
@@ -136,21 +147,34 @@ export function LoginPage() {
             role="status"
             aria-live="polite"
             aria-label="Demo login credentials"
-            initial={{ opacity: 0, y: 18, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 12, scale: 0.98 }}
-            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            initial={{ opacity: 0, y: 28, x: 8 }}
+            animate={{ opacity: 1, y: 0, x: 0 }}
+            exit={{ opacity: 0, y: 16, x: 8 }}
+            transition={{ duration: 0.4, ease }}
           >
+            <div className="login-demo-toast__glow" aria-hidden />
             <div className="login-demo-toast__icon" aria-hidden>
               <KeyRound className="size-4" />
             </div>
             <div className="login-demo-toast__body">
               <p className="login-demo-toast__title">Demo access</p>
-              <p className="login-demo-toast__copy">
-                Suryam sites · <code>{DEMO_USER}</code> / <code>{DEMO_PASS}</code>
-              </p>
+              <p className="login-demo-toast__lead">Suryam · The Sage + By the Waters</p>
+              <dl className="login-demo-toast__creds">
+                <div>
+                  <dt>ID</dt>
+                  <dd>
+                    <code>{DEMO_USER}</code>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Password</dt>
+                  <dd>
+                    <code>{DEMO_PASS}</code>
+                  </dd>
+                </div>
+              </dl>
               <button type="button" className="login-demo-toast__fill" onClick={fillDemo}>
-                Use these credentials
+                Fill &amp; continue
               </button>
             </div>
             <button

@@ -1984,9 +1984,21 @@ body {
 .login-panel {
   border: 1px solid rgba(18, 51, 71, 0.12);
   border-radius: 1.35rem;
-  background: rgba(255, 255, 255, 0.78);
+  background: rgba(255, 255, 255, 0.82);
   padding: clamp(1.25rem, 3vw, 1.85rem);
-  backdrop-filter: blur(14px);
+  box-shadow:
+    0 18px 40px rgba(18, 51, 71, 0.08),
+    0 1px 0 rgba(255, 255, 255, 0.75) inset;
+  backdrop-filter: blur(16px);
+}
+
+.login-panel__eyebrow {
+  margin: 0 0 0.45rem;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--login-sky);
 }
 
 .login-panel__head h2 {
@@ -1998,7 +2010,7 @@ body {
   color: var(--login-ink);
 }
 
-.login-panel__head p {
+.login-panel__head p:not(.login-panel__eyebrow) {
   margin: 0.45rem 0 0;
   font-size: 0.92rem;
   line-height: 1.45;
@@ -2012,78 +2024,114 @@ body {
   bottom: max(1rem, env(safe-area-inset-bottom));
   display: flex;
   align-items: flex-start;
-  gap: 0.75rem;
-  width: min(22rem, calc(100vw - 2rem));
-  padding: 0.9rem 0.85rem 0.9rem 0.9rem;
-  border-radius: 1rem;
-  border: 1px solid rgba(42, 166, 201, 0.28);
-  background: rgba(255, 255, 255, 0.96);
+  gap: 0.8rem;
+  width: min(21.5rem, calc(100vw - 2rem));
+  padding: 1rem 0.9rem 1rem 1rem;
+  overflow: hidden;
+  border-radius: 1.1rem;
+  border: 1px solid rgba(42, 166, 201, 0.22);
+  background: rgba(255, 255, 255, 0.94);
   box-shadow:
-    0 10px 30px rgba(15, 23, 42, 0.12),
-    0 1px 0 rgba(255, 255, 255, 0.8) inset;
-  backdrop-filter: blur(10px);
+    0 16px 40px rgba(18, 51, 71, 0.14),
+    0 1px 0 rgba(255, 255, 255, 0.85) inset;
+  backdrop-filter: blur(14px);
+}
+
+.login-demo-toast__glow {
+  position: absolute;
+  inset: auto -20% -40% auto;
+  width: 9rem;
+  height: 9rem;
+  border-radius: 999px;
+  background: radial-gradient(circle, rgba(42, 166, 201, 0.22), transparent 68%);
+  pointer-events: none;
 }
 
 .login-demo-toast__icon {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  width: 2.15rem;
+  height: 2.15rem;
   flex-shrink: 0;
-  border-radius: 0.7rem;
-  background: linear-gradient(160deg, #e0f2fe, #f0f9ff);
-  color: #0369a1;
+  border-radius: 0.75rem;
+  background: linear-gradient(160deg, #dff4fb, #f4fbfd);
+  color: #0e7490;
+  border: 1px solid rgba(42, 166, 201, 0.2);
 }
 
 .login-demo-toast__body {
+  position: relative;
   min-width: 0;
   flex: 1;
 }
 
 .login-demo-toast__title {
   margin: 0;
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 800;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: #0f172a;
 }
 
-.login-demo-toast__copy {
-  margin: 0.3rem 0 0;
-  font-size: 0.82rem;
-  line-height: 1.4;
-  color: rgba(15, 23, 42, 0.72);
+.login-demo-toast__lead {
+  margin: 0.28rem 0 0;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: rgba(15, 23, 42, 0.62);
 }
 
-.login-demo-toast__copy code {
+.login-demo-toast__creds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem 0.65rem;
+  margin: 0.65rem 0 0;
+}
+
+.login-demo-toast__creds dt {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #64748b;
+}
+
+.login-demo-toast__creds dd {
+  margin: 0.18rem 0 0;
+}
+
+.login-demo-toast__creds code {
   display: inline-block;
-  padding: 0.08rem 0.35rem;
-  border-radius: 0.35rem;
-  background: #f1f5f9;
+  padding: 0.18rem 0.4rem;
+  border-radius: 0.4rem;
+  background: #f8fafc;
   border: 1px solid rgba(148, 163, 184, 0.35);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 700;
   color: #0f172a;
 }
 
 .login-demo-toast__fill {
-  margin-top: 0.55rem;
+  margin-top: 0.7rem;
   border: 0;
-  background: transparent;
-  padding: 0;
-  font-size: 0.78rem;
+  border-radius: 0.55rem;
+  background: linear-gradient(180deg, #1a4558, #123347);
+  padding: 0.4rem 0.7rem;
+  font-size: 0.76rem;
   font-weight: 700;
-  color: #0369a1;
+  color: #fff;
   cursor: pointer;
+  transition: transform 0.18s ease, filter 0.18s ease;
 }
 
 .login-demo-toast__fill:hover {
-  color: #0c4a6e;
-  text-decoration: underline;
+  filter: brightness(1.08);
+  transform: translateY(-1px);
 }
 
 .login-demo-toast__close {
+  position: relative;
   display: grid;
   place-items: center;
   width: 1.6rem;

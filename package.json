@@ -12,7 +12,6 @@
     "deploy": "npm run build && wrangler deploy",
     "hash-password": "node scripts/hash-password.mjs"
   },
-
   "dependencies": {
     "@react-three/drei": "^10.7.8",
     "@react-three/fiber": "^9.7.0",
@@ -20,6 +19,7 @@
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",
     "framer-motion": "^13.0.0",
+    "lenis": "^1.3.30",
     "lucide-react": "^1.28.0",
     "mongodb": "^6.21.0",
     "openskp": "^1.2.0",
