@@ -2123,21 +2123,105 @@ body {
 }
 
 .login-demo-toast__fill {
-  margin-top: 0.7rem;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  width: 100%;
+  margin-top: 0.75rem;
   border: 0;
-  border-radius: 0.55rem;
-  background: linear-gradient(180deg, #1a4558, #123347);
-  padding: 0.4rem 0.7rem;
-  font-size: 0.76rem;
-  font-weight: 700;
+  border-radius: 0.7rem;
+  background: linear-gradient(180deg, #1f5a72, #123347);
+  padding: 0.62rem 0.85rem;
+  font-size: 0.82rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
   color: #fff;
   cursor: pointer;
-  transition: transform 0.18s ease, filter 0.18s ease;
+  box-shadow:
+    0 0 0 0 rgba(42, 166, 201, 0.55),
+    0 8px 18px rgba(18, 51, 71, 0.28);
+  animation: loginDemoFillPulse 1.45s ease-in-out infinite;
+}
+
+.login-demo-toast__fill::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  border: 2px solid rgba(56, 189, 248, 0.7);
+  opacity: 0;
+  pointer-events: none;
+  animation: loginDemoFillRing 1.45s ease-in-out infinite;
 }
 
 .login-demo-toast__fill:hover {
-  filter: brightness(1.08);
-  transform: translateY(-1px);
+  filter: brightness(1.1);
+  box-shadow:
+    0 0 0 3px rgba(42, 166, 201, 0.28),
+    0 10px 22px rgba(18, 51, 71, 0.32);
+}
+
+.login-demo-toast__fill:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 2px;
+}
+
+@keyframes loginDemoFillPulse {
+  0%,
+  100% {
+    filter: brightness(1);
+    box-shadow:
+      0 0 0 0 rgba(42, 166, 201, 0.45),
+      0 8px 18px rgba(18, 51, 71, 0.28);
+  }
+  50% {
+    filter: brightness(1.18);
+    box-shadow:
+      0 0 0 5px rgba(42, 166, 201, 0.18),
+      0 10px 22px rgba(18, 51, 71, 0.34);
+  }
+}
+
+@keyframes loginDemoFillRing {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+  70% {
+    opacity: 0;
+    transform: scale(1.05);
+  }
+}
+
+.login-form.is-demo-filled .auth-field input {
+  animation: loginFieldBlink 0.7s ease-in-out 2;
+  border-color: rgba(42, 166, 201, 0.55);
+  box-shadow: 0 0 0 3px rgba(42, 166, 201, 0.16);
+}
+
+@keyframes loginFieldBlink {
+  0%,
+  100% {
+    background: #fff;
+  }
+  50% {
+    background: #eef9fc;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-demo-toast__fill,
+  .login-demo-toast__fill::after,
+  .login-form.is-demo-filled .auth-field input {
+    animation: none;
+  }
 }
 
 .login-demo-toast__close {

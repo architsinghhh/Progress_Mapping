@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'framer-motion'
-import { KeyRound, X } from 'lucide-react'
+import { KeyRound, Sparkles, X } from 'lucide-react'
 import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
 import { AJNHAWK_TAGLINE } from '@/shared/lib/branding'
 import { useAuth } from '@/features/auth/AuthContext'
@@ -22,6 +22,7 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [showDemoToast, setShowDemoToast] = useState(false)
+  const [fieldsLit, setFieldsLit] = useState(false)
 
   useEffect(() => {
     const show = window.setTimeout(() => setShowDemoToast(true), 700)
@@ -50,6 +51,8 @@ export function LoginPage() {
     setIdOrEmail(DEMO_USER)
     setPassword(DEMO_PASS)
     setShowDemoToast(false)
+    setFieldsLit(true)
+    window.setTimeout(() => setFieldsLit(false), 1400)
   }
 
   return (
@@ -99,7 +102,10 @@ export function LoginPage() {
             <p>Enter with your email or ID. Access is invite-only.</p>
           </div>
 
-          <form className="login-form" onSubmit={(e) => void onSubmit(e)}>
+          <form
+            className={`login-form${fieldsLit ? ' is-demo-filled' : ''}`}
+            onSubmit={(e) => void onSubmit(e)}
+          >
             <label className="auth-field">
               <span>Email or ID</span>
               <input
@@ -173,9 +179,16 @@ export function LoginPage() {
                   </dd>
                 </div>
               </dl>
-              <button type="button" className="login-demo-toast__fill" onClick={fillDemo}>
+              <motion.button
+                type="button"
+                className="login-demo-toast__fill"
+                onClick={fillDemo}
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.97 }}
+              >
+                <Sparkles className="size-3.5" aria-hidden />
                 Fill &amp; continue
-              </button>
+              </motion.button>
             </div>
             <button
               type="button"
