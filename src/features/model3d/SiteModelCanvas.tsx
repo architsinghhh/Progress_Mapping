@@ -135,21 +135,27 @@ export function SiteModelCanvas({
   activeRef.current = active
   const performanceRef = useRef(performance)
   performanceRef.current = performance
+  const interactionEnabledRef = useRef(interactionEnabled)
+  interactionEnabledRef.current = interactionEnabled
   const ownsGeometryRef = useRef(false)
-
-  useEffect(() => {
-    const controls = controlsRef.current
-    if (!controls) return
-    controls.enableZoom = interactionEnabled
-    controls.enablePan = interactionEnabled
-    controls.enableRotate = interactionEnabled
-    if (!interactionEnabled) controls.autoRotate = false
-  }, [interactionEnabled])
 
   const sceneRef = useRef<THREE.Scene | null>(null)
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null)
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null)
   const controlsRef = useRef<OrbitControls | null>(null)
+
+  const applyInteractionLock = (controls: OrbitControls, enabled: boolean) => {
+    controls.enableZoom = enabled
+    controls.enablePan = enabled
+    controls.enableRotate = enabled
+    if (!enabled) controls.autoRotate = false
+  }
+
+  useEffect(() => {
+    const controls = controlsRef.current
+    if (!controls) return
+    applyInteractionLock(controls, interactionEnabled)
+  }, [interactionEnabled, glReady])
   const modelRef = useRef<THREE.Object3D | null>(null)
   const invalidateRef = useRef<() => void>(() => {})
   const syncSizeRef = useRef<() => void>(() => {})
@@ -226,7 +232,21 @@ export function SiteModelCanvas({
     controls.enableDamping = true
     controls.dampingFactor = 0.05
     controls.maxPolarAngle = Math.PI / 2.02
+    // Apply gate immediately — a later effect alone can miss the first paint
+    // (controls didn't exist yet), leaving zoom armed while the viewer looks locked.
+    applyInteractionLock(controls, interactionEnabledRef.current)
     controlsRef.current = controls
+
+    // When locked, keep page scroll and block OrbitControls from seeing the wheel
+    // (stopImmediatePropagation, but do not preventDefault).
+    const blockLockedWheel = (e: WheelEvent) => {
+      if (interactionEnabledRef.current) return
+      e.stopImmediatePropagation()
+    }
+    renderer.domElement.addEventListener('wheel', blockLockedWheel, {
+      capture: true,
+      passive: true,
+    })
 
     let needsRender = true
     let interacting = false
@@ -274,6 +294,7 @@ export function SiteModelCanvas({
       setGlReady(false)
       cancelAnimationFrame(raf)
       ro.disconnect()
+      renderer.domElement.removeEventListener('wheel', blockLockedWheel, true)
       controls.dispose()
       if (modelRef.current) {
         scene.remove(modelRef.current)
