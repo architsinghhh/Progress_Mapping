@@ -160,13 +160,13 @@ export function LoginPage() {
               <p className="login-demo-toast__title">Demo access</p>
               <p className="login-demo-toast__lead">Suryam · The Sage + By the Waters</p>
               <dl className="login-demo-toast__creds">
-                <div>
-                  <dt>ID</dt>
+                <div className="login-demo-toast__row">
+                  <dt>Username</dt>
                   <dd>
                     <code>{DEMO_USER}</code>
                   </dd>
                 </div>
-                <div>
+                <div className="login-demo-toast__row">
                   <dt>Password</dt>
                   <dd>
                     <code>{DEMO_PASS}</code>

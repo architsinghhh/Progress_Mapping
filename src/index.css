@@ -2083,33 +2083,43 @@ body {
 }
 
 .login-demo-toast__creds {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0.7rem 0 0;
+}
+
+.login-demo-toast__row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.45rem 0.65rem;
-  margin: 0.65rem 0 0;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.55rem;
 }
 
 .login-demo-toast__creds dt {
-  font-size: 0.62rem;
+  margin: 0;
+  font-size: 0.72rem;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #64748b;
+  letter-spacing: 0.02em;
+  color: #475569;
 }
 
 .login-demo-toast__creds dd {
-  margin: 0.18rem 0 0;
+  margin: 0;
+  min-width: 0;
 }
 
 .login-demo-toast__creds code {
-  display: inline-block;
-  padding: 0.18rem 0.4rem;
-  border-radius: 0.4rem;
+  display: block;
+  width: 100%;
+  padding: 0.28rem 0.5rem;
+  border-radius: 0.45rem;
   background: #f8fafc;
   border: 1px solid rgba(148, 163, 184, 0.35);
-  font-size: 0.8rem;
+  font-size: 0.84rem;
   font-weight: 700;
   color: #0f172a;
+  box-sizing: border-box;
 }
 
 .login-demo-toast__fill {
