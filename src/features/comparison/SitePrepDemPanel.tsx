@@ -81,7 +81,7 @@ export function SitePrepDemPanel() {
           </span>
         )
       }
-      className="h-full"
+      className="flex h-full min-h-0 flex-col"
       bodyClassName="flex min-h-0 flex-1 flex-col gap-2 p-3"
     >
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-slate-500">

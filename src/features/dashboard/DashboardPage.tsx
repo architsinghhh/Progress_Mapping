@@ -72,14 +72,14 @@ function SitePreparationTab() {
         <div
           className={
             showVolumes
-              ? 'min-h-[560px] xl:col-span-7 xl:h-[min(72vh,780px)] [&>*]:h-full'
-              : 'min-h-[640px] xl:col-span-12 xl:h-[min(78vh,900px)] [&>*]:h-full'
+              ? 'siteprep-dem-shell siteprep-dem-shell--split xl:col-span-7'
+              : 'siteprep-dem-shell siteprep-dem-shell--full xl:col-span-12'
           }
         >
           <SitePrepDemPanel />
         </div>
         {showVolumes ? (
-          <div className="min-h-[560px] xl:col-span-5 xl:h-[min(72vh,780px)] [&>*]:h-full">
+          <div className="siteprep-dem-shell siteprep-dem-shell--split xl:col-span-5">
             <VolumePanel />
           </div>
         ) : null}
