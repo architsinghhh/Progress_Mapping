@@ -44,19 +44,19 @@ export function SiteLayoutDxfPanel({
         title={title}
         accent="indigo"
         action={
-          <div className="flex items-center gap-1.5">
+          <div className="panel-header__actions">
             <span className="rounded-md bg-sky-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sky-700">
               Drawing
             </span>
             <DxfReloadButton onClick={() => setReloadKey((k) => k + 1)} />
             <button
               type="button"
-              className="pdf-viewer__icon-btn inline-flex items-center gap-1 text-[10px] font-semibold"
+              className="pdf-viewer__icon-btn"
               title="Fullscreen"
+              aria-label="Fullscreen"
               onClick={() => setFullscreen(true)}
             >
               <Maximize2 className="size-3.5" />
-              Fullscreen
             </button>
           </div>
         }

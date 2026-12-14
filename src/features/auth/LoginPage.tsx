@@ -1,9 +1,13 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { motion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
+import { KeyRound, X } from 'lucide-react'
 import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
 import { AJNHAWK_COMPANY_NAME, AJNHAWK_TAGLINE } from '@/shared/lib/branding'
 import { useAuth } from '@/features/auth/AuthContext'
+
+const DEMO_USER = 'ajnhawk'
+const DEMO_PASS = 'ajnhawk'
 
 export function LoginPage() {
   const { user, loading, login } = useAuth()
@@ -15,6 +19,12 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [showDemoToast, setShowDemoToast] = useState(false)
+
+  useEffect(() => {
+    const show = window.setTimeout(() => setShowDemoToast(true), 450)
+    return () => window.clearTimeout(show)
+  }, [])
 
   if (!loading && user) {
     return <Navigate to={from} replace />
@@ -32,6 +42,12 @@ export function LoginPage() {
     } finally {
       setBusy(false)
     }
+  }
+
+  const fillDemo = () => {
+    setIdOrEmail(DEMO_USER)
+    setPassword(DEMO_PASS)
+    setShowDemoToast(false)
   }
 
   return (
@@ -80,27 +96,6 @@ export function LoginPage() {
             <p>Sign in with your email or ID. Access is invite-only via your admin.</p>
           </div>
 
-          <aside className="login-demo-note" aria-label="Demo login credentials">
-            <p className="login-demo-note__eyebrow">Demo access</p>
-            <p className="login-demo-note__body">
-              Use these credentials to open the Suryam demo (The Sage + By the Waters):
-            </p>
-            <dl className="login-demo-note__creds">
-              <div>
-                <dt>Username</dt>
-                <dd>
-                  <code>ajnhawk</code>
-                </dd>
-              </div>
-              <div>
-                <dt>Password</dt>
-                <dd>
-                  <code>ajnhawk</code>
-                </dd>
-              </div>
-            </dl>
-          </aside>
-
           <form className="login-form" onSubmit={(e) => void onSubmit(e)}>
             <label className="auth-field">
               <span>Email or ID</span>
@@ -108,7 +103,7 @@ export function LoginPage() {
                 autoComplete="username"
                 value={idOrEmail}
                 onChange={(e) => setIdOrEmail(e.target.value)}
-                placeholder="ajnhawk"
+                placeholder="Email or ID"
                 required
               />
             </label>
@@ -133,6 +128,42 @@ export function LoginPage() {
           </form>
         </motion.section>
       </div>
+
+      <AnimatePresence>
+        {showDemoToast ? (
+          <motion.aside
+            className="login-demo-toast"
+            role="status"
+            aria-live="polite"
+            aria-label="Demo login credentials"
+            initial={{ opacity: 0, y: 18, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.98 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div className="login-demo-toast__icon" aria-hidden>
+              <KeyRound className="size-4" />
+            </div>
+            <div className="login-demo-toast__body">
+              <p className="login-demo-toast__title">Demo access</p>
+              <p className="login-demo-toast__copy">
+                Suryam sites · <code>{DEMO_USER}</code> / <code>{DEMO_PASS}</code>
+              </p>
+              <button type="button" className="login-demo-toast__fill" onClick={fillDemo}>
+                Use these credentials
+              </button>
+            </div>
+            <button
+              type="button"
+              className="login-demo-toast__close"
+              aria-label="Dismiss demo credentials"
+              onClick={() => setShowDemoToast(false)}
+            >
+              <X className="size-3.5" />
+            </button>
+          </motion.aside>
+        ) : null}
+      </AnimatePresence>
     </div>
   )
 }

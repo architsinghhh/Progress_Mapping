@@ -326,7 +326,7 @@ export function DxfCanvasViewer({ src, className, reloadKey = 0 }: DxfCanvasView
         >
           <ZoomOut className="size-3.5" />
         </button>
-        <span className="ml-auto text-[10px] font-medium text-slate-400">
+        <span className="ml-auto hidden text-[10px] font-medium text-slate-400 sm:inline">
           Drag to pan · scroll to zoom
         </span>
       </div>
