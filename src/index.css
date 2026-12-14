@@ -1271,13 +1271,13 @@ body {
   justify-content: center;
 }
 
-.siteprep-dem-stage__still {
-  position: absolute !important;
-  inset: 0 !important;
-  height: 100% !important;
-  min-height: 0 !important;
-  width: 100% !important;
-  background: #0f172a !important;
+.siteprep-dem-stage > .siteprep-dem-stage__still,
+.siteprep-dem-stage > [data-lenis-prevent] {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  min-height: 0;
 }
 
 .siteprep-dem__empty {

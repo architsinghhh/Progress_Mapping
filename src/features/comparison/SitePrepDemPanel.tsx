@@ -9,9 +9,9 @@ import {
   type SurveyDem,
 } from '@/features/comparison/demSource'
 import { modelStageForMission } from '@/entities/constructionStages'
-import { OrthoStill } from '@/features/comparison/OrthoStillPair'
+import { DemFitViewer } from '@/features/comparison/DemFitViewer'
 
-/** Site Preparation — DEM fills the panel (cover-fit), with date picker + zoom/pan. */
+/** Site Preparation — DEM with content-aware fit, date picker, zoom/pan. */
 export function SitePrepDemPanel() {
   const project = useAppStore((s) => s.project)
   const missions = useAppStore((s) => s.missions)
@@ -95,14 +95,7 @@ export function SitePrepDemPanel() {
 
       {demSrc ? (
         <div className="siteprep-dem-stage" data-lenis-prevent>
-          <OrthoStill
-            key={demSrc}
-            src={demSrc}
-            objectFit="cover"
-            fill="relative"
-            showReset
-            className="siteprep-dem-stage__still"
-          />
+          <DemFitViewer key={demSrc} src={demSrc} />
         </div>
       ) : (
         <div className="siteprep-dem-stage siteprep-dem-stage--empty">
