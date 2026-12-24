@@ -33,8 +33,10 @@ export type ParsedVillaRow = {
   /** ISO date of the committed completion % column, when that column is dated. */
   committedAsOf?: string
   status: string
-  /** Milestone stage from workbook */
+  /** Latest milestone stage from workbook */
   milestone?: string
+  /** Dated milestone columns, oldest → newest */
+  milestoneHistory?: { label: string; iso?: string; text: string }[]
   /** Free-text remarks column */
   remark?: string
   /** Narrative status columns keyed by date label (+ ISO when parseable) */
@@ -496,7 +498,16 @@ export function parseVillaProgressAnalysis(
   const deliveryMonthsCol = col('actual time to delivery', 'time to delivery')
   const statusCol = col('schedule status', 'current status')
   const areaCol = header.findIndex((h) => h.includes('area'))
-  const milestoneCol = col('milestone')
+  const milestoneCols: { col: number; label: string; iso?: string }[] = []
+  header.forEach((h, i) => {
+    if (!h.includes('milestone')) return
+    const label = extractLooseDateLabel(h) ?? extractLooseDateLabel(headerRaw[i] ?? '') ?? headerRaw[i] ?? h
+    milestoneCols.push({ col: i, label, iso: looseHeaderDateToIso(label) })
+  })
+  milestoneCols.sort((a, b) => (a.iso ?? '').localeCompare(b.iso ?? ''))
+  const milestoneCol = milestoneCols.length
+    ? milestoneCols[milestoneCols.length - 1]!.col
+    : col('milestone')
   const remarksCol = header.findIndex((h) => h === 'remarks' || h.endsWith(' remarks'))
 
   const progressCols: { col: number; label: string; iso: string }[] = []
@@ -570,7 +581,19 @@ export function parseVillaProgressAnalysis(
       typeof areaRaw === 'number' && Number.isFinite(areaRaw)
         ? Math.round(areaRaw * 1000) / 1000
         : null
-    const milestone = milestoneCol >= 0 ? cellStr(row[milestoneCol]) : ''
+    const milestoneHistory = milestoneCols
+      .map((m) => {
+        let iso = m.iso
+        if (iso && progressCols.length) {
+          const md = iso.slice(5)
+          const matchProg = progressCols.find((p) => p.iso.slice(5) === md)
+          if (matchProg) iso = matchProg.iso
+        }
+        return { label: m.label, iso, text: cellStr(row[m.col]) }
+      })
+      .filter((m) => m.text)
+    const milestone =
+      milestoneHistory.at(-1)?.text || (milestoneCol >= 0 ? cellStr(row[milestoneCol]) : '')
     const remark = remarksCol >= 0 ? cellStr(row[remarksCol]) : ''
     const statusNotes = statusNoteCols
       .map((s) => {
@@ -604,6 +627,7 @@ export function parseVillaProgressAnalysis(
       committedAsOf,
       status: statusLabel,
       milestone: milestone || undefined,
+      milestoneHistory: milestoneHistory.length ? milestoneHistory : undefined,
       remark: remark || statusNotes[statusNotes.length - 1]?.text || undefined,
       statusNotes: statusNotes.length ? statusNotes : undefined,
       progressHistory: progressHistory.length ? progressHistory : undefined,

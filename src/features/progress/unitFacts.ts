@@ -81,6 +81,25 @@ function markFor(iso: string | undefined, thenDay: string | null, nowDay: string
   return null
 }
 
+function milestoneForDate(
+  milestones: ParsedVillaRow['milestoneHistory'],
+  iso: string | null | undefined,
+): string | null {
+  if (!milestones?.length || !iso) return null
+  const day = iso.slice(0, 10)
+  const md = day.slice(5)
+  return (
+    milestones.find((m) => m.iso === day)?.text ??
+    milestones.find((m) => m.iso?.slice(5) === md)?.text ??
+    null
+  )
+}
+
+function trailNote(milestone: string | null, status: string | null): string | null {
+  if (milestone && status) return `${milestone} · ${status}`
+  return milestone || status
+}
+
 function trailForRow(
   row: ParsedVillaRow,
   thenDay: string | null,
@@ -88,13 +107,14 @@ function trailForRow(
 ): UnitMonthStep[] {
   const history = row.progressHistory ?? []
   const notes = row.statusNotes ?? []
+  const milestones = row.milestoneHistory ?? []
   const keys = new Map<string, UnitMonthStep>()
   for (const point of history) {
     keys.set(point.iso, {
       iso: point.iso,
       label: point.label,
       pct: point.pct,
-      note: noteForDate(notes, point.iso),
+      note: trailNote(milestoneForDate(milestones, point.iso), noteForDate(notes, point.iso)),
       mark: markFor(point.iso, thenDay, nowDay),
     })
   }
@@ -102,15 +122,34 @@ function trailForRow(
     const key = note.iso ?? note.label
     const existing = keys.get(key)
     if (existing) {
-      if (!existing.note) existing.note = note.text
+      if (!existing.note) {
+        existing.note = trailNote(milestoneForDate(milestones, note.iso), note.text)
+      }
       continue
     }
     keys.set(key, {
       iso: note.iso,
       label: note.label,
       pct: note.iso ? villaPctForExcelSnapshot(row, note.iso) : null,
-      note: note.text,
+      note: trailNote(milestoneForDate(milestones, note.iso), note.text),
       mark: markFor(note.iso, thenDay, nowDay),
+    })
+  }
+  for (const milestone of milestones) {
+    const key = milestone.iso ?? milestone.label
+    const existing = keys.get(key)
+    if (existing) {
+      if (!existing.note?.includes(milestone.text)) {
+        existing.note = trailNote(milestone.text, existing.note)
+      }
+      continue
+    }
+    keys.set(key, {
+      iso: milestone.iso,
+      label: milestone.label,
+      pct: milestone.iso ? villaPctForExcelSnapshot(row, milestone.iso) : null,
+      note: milestone.text,
+      mark: markFor(milestone.iso, thenDay, nowDay),
     })
   }
   return [...keys.values()]

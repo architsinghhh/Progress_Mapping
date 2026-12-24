@@ -587,6 +587,16 @@ export function FloorWisePanel() {
                     {selectedVilla.remark}
                   </p>
                 ) : null}
+                {selectedVilla.milestoneHistory?.length ? (
+                  <ul className="space-y-1.5 border-t border-slate-100 pt-2">
+                    {selectedVilla.milestoneHistory.map((n) => (
+                      <li key={`ms-${n.label}`} className="text-[11px] leading-snug">
+                        <span className="font-semibold text-slate-500">{n.label}: </span>
+                        <span className="text-slate-700">{n.text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
                 {selectedVilla.statusNotes?.length ? (
                   <ul className="space-y-1.5 border-t border-slate-100 pt-2">
                     {selectedVilla.statusNotes.map((n) => (
