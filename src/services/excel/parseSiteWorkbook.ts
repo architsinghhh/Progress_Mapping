@@ -53,6 +53,10 @@ export type ParsedVillaRow = {
   delayedPct: number | null
   /** Sheet2: Delayed In Months */
   delayMonths: number | null
+  /** Plot / amenity area from workbook, when present */
+  areaSqm?: number | null
+  /** Villa plot vs greenway / club / roads / landscaping */
+  unitKind?: 'villa' | 'amenity'
 }
 
 /** Sheet1 construction package (lounge / club / roads / landscaping). */
@@ -86,19 +90,27 @@ export type SiteWorkbookParseResult = {
   /** All Actual Progress column dates (oldest → newest), for timeline scrub */
   progressAsOfs?: string[]
   sheetName: string
+  /** Site area in acres from workbook totals, when present */
+  siteAreaAcres?: number
 }
 
 export function normKey(s: string): string {
   return s.toLowerCase().replace(/[^a-z0-9]+/g, '')
 }
 
+export function isVillaUnit(v: ParsedVillaRow): boolean {
+  return (v.unitKind ?? 'villa') === 'villa'
+}
+
 /** Villas belonging to a home zone (North Zone → its Sheet2 villa rows). */
 export function villasForZone(zoneName: string, villas: ParsedVillaRow[]): ParsedVillaRow[] {
   const key = normKey(zoneName)
-  return villas.filter((v) => {
+  const sectionRows = villas.filter((v) => {
     const sk = normKey(v.section)
     return sk === key || sk.includes(key) || key.includes(sk)
   })
+  const villaRows = sectionRows.filter(isVillaUnit)
+  return villaRows.length ? villaRows : sectionRows
 }
 
 /** Match Sheet1 package to a Sheet2 zone name. */
@@ -277,6 +289,7 @@ export function isVillaProgressAnalysisSheet(rows: unknown[][]): boolean {
     hasZone &&
     (joined.includes('villa no') || joined.includes('villa')) &&
     (joined.includes('schedule status') ||
+      joined.includes('current status') ||
       joined.includes('current progress') ||
       joined.includes('actual progress'))
   )
@@ -481,7 +494,8 @@ export function parseVillaProgressAnalysis(
       : undefined
   const possActualCol = col('revised completion')
   const deliveryMonthsCol = col('actual time to delivery', 'time to delivery')
-  const statusCol = col('schedule status')
+  const statusCol = col('schedule status', 'current status')
+  const areaCol = header.findIndex((h) => h.includes('area'))
   const milestoneCol = col('milestone')
   const remarksCol = header.findIndex((h) => h === 'remarks' || h.endsWith(' remarks'))
 
@@ -522,6 +536,9 @@ export function parseVillaProgressAnalysis(
     const wing = villaCol >= 0 ? cellStr(row[villaCol]) : ''
     if (!section || !wing) continue
     if (/overall\s*site/i.test(section)) continue
+    if (/zone-wise|overall villas|overall site progress/i.test(section) || /zone-wise/i.test(wing)) {
+      continue
+    }
     // Skip summary / non-villa ids (e.g. overall count in villa column)
     if (!/[A-Za-z]/.test(wing) && /^\d+$/.test(wing)) continue
 
@@ -531,16 +548,28 @@ export function parseVillaProgressAnalysis(
       pct: toPct(row[p.col]) ?? 0,
     }))
 
-    const actualPct =
+    let actualPct =
       (latestProgressCol ? toPct(row[latestProgressCol.col]) : null) ??
       progressHistory[progressHistory.length - 1]?.pct ??
       0
     const committedPct =
       committedProgressIdx >= 0 ? toPct(row[committedProgressIdx]) : null
 
+    const scheduleStatusRaw = statusCol >= 0 ? cellStr(row[statusCol]) : ''
+    if (/complete/i.test(scheduleStatusRaw) && actualPct <= 0) actualPct = 100
     const scheduleStatus =
-      (statusCol >= 0 ? cellStr(row[statusCol]) : '') ||
+      scheduleStatusRaw ||
       (actualPct === 0 ? 'Not Started' : actualPct >= 95 ? 'Completed' : 'In Progress')
+    const unitKind: ParsedVillaRow['unitKind'] =
+      /greenway|club|recreation|lounge|road|landscap|common\s*area/i.test(wing) ||
+      /internal\s*roads|non\s*villas/i.test(section)
+        ? 'amenity'
+        : 'villa'
+    const areaRaw = areaCol >= 0 ? row[areaCol] : null
+    const areaSqm =
+      typeof areaRaw === 'number' && Number.isFinite(areaRaw)
+        ? Math.round(areaRaw * 1000) / 1000
+        : null
     const milestone = milestoneCol >= 0 ? cellStr(row[milestoneCol]) : ''
     const remark = remarksCol >= 0 ? cellStr(row[remarksCol]) : ''
     const statusNotes = statusNoteCols
@@ -586,6 +615,8 @@ export function parseVillaProgressAnalysis(
       timeToDeliveryMonths: null,
       delayedPct: /delay/i.test(scheduleStatus) ? Math.max(0, 100 - actualPct) : null,
       delayMonths: null,
+      areaSqm,
+      unitKind,
     })
   }
 
@@ -600,26 +631,33 @@ export function parseVillaProgressAnalysis(
   const homeZoneNames = [...new Set(villas.map((v) => v.section))]
   const zones: Zone[] = homeZoneNames.map((name, i) => {
     const sectionRows = bySection.get(normKey(name)) ?? []
-    const pct = avgPct(sectionRows.map((v) => v.actualPct))
-    const delayed = sectionRows.filter((v) => isVillaDelayed(v)).length
-    const behind = sectionRows.filter((v) => isVillaBehindSchedule(v)).length
-    const completed = sectionRows.filter((v) => isVillaCompleted(v)).length
-    const notStarted = sectionRows.filter((v) => /not\s*started/i.test(v.status)).length
+    const villaRows = sectionRows.filter(isVillaUnit)
+    const avgRows = villaRows.length ? villaRows : sectionRows
+    const pct = avgPct(avgRows.map((v) => v.actualPct))
+    const delayed = avgRows.filter((v) => isVillaDelayed(v)).length
+    const behind = avgRows.filter((v) => isVillaBehindSchedule(v)).length
+    const completed = avgRows.filter((v) => isVillaCompleted(v)).length
+    const notStarted = avgRows.filter((v) => /not\s*started/i.test(v.status)).length
     // Behind programme if Delayed flags OR unstarted / lagging plots remain.
     const status: ScheduleStatus =
-      behind > 0 && completed < sectionRows.length
+      behind > 0 && completed < avgRows.length
         ? 'behind'
         : statusFromLabel('', pct)
     const layout = layoutZone(i, homeZoneNames.length)
+    const areaSum = avgRows.reduce((s, v) => s + (v.areaSqm ?? 0), 0)
     return {
       id: slugId(name),
       code: codeFromName(name, i),
       name,
-      type: `Villas · ${sectionRows.length} plots`,
+      type: villaRows.length
+        ? `Villas · ${villaRows.length} plots`
+        : `Package · ${sectionRows.length} item${sectionRows.length === 1 ? '' : 's'}`,
       color: ZONE_COLORS[i % ZONE_COLORS.length],
       overallProgress: pct,
       scheduleStatus: status,
-      remark: `Excel · avg ${pct}% · ${completed} complete · ${behind} behind · ${delayed} delayed · ${notStarted} not started`,
+      remark: `Excel · avg ${pct}% · ${completed} complete · ${behind} behind · ${delayed} delayed · ${notStarted} not started${
+        areaSum > 0 ? ` · ${Math.round(areaSum).toLocaleString()} sq.m` : ''
+      }`,
       floorsPlanned: 0,
       floorsComplete: 0,
       ...layout,
@@ -634,7 +672,21 @@ export function parseVillaProgressAnalysis(
     baselineAsOf,
     progressAsOfs,
     sheetName,
+    siteAreaAcres: siteAreaAcresFromRows(grid),
   }
+}
+
+function siteAreaAcresFromRows(grid: unknown[][]): number | undefined {
+  for (const row of grid) {
+    const cells = (row ?? []).map((c) => cellStr(c).toLowerCase())
+    const totalIdx = cells.findIndex((c) => c === 'total')
+    if (totalIdx < 0) continue
+    const acres = row?.[totalIdx + 2]
+    if (typeof acres === 'number' && acres > 1 && acres < 500) {
+      return Math.round(acres * 100) / 100
+    }
+  }
+  return undefined
 }
 
 function looseHeaderDateToIso(label: string): string | undefined {

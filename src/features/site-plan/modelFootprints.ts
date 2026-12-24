@@ -1,6 +1,12 @@
 import { projectAssetUrl } from '@/services/projects/projectAssets'
 import type { Point2 } from '@/features/site-plan/zoneFootprints'
 import type { FootprintKind } from '@/features/site-plan/villaFootprints'
+import {
+  roundCoord,
+  setRingVertex,
+  translateRing,
+} from '@/features/site-plan/villaFootprints'
+
 /**
  * 3D-native zone footprints — independent from 2D ortho UV rings.
  * Coordinates are model ground XZ after the viewer’s Y-up reorient.
@@ -42,6 +48,19 @@ export function modelFootprintsUrl(projectId: string): string | null {
 
 export function modelFootprintKind(f: ModelFootprint): FootprintKind {
   return f.kind === 'parent' ? 'parent' : 'villa'
+}
+
+export function translateModelFootprint(f: ModelFootprint, dx: number, dz: number): ModelFootprint {
+  const ring = translateRing(f.ring, dx, dz)
+  const labelAt: Point2 = f.labelAt
+    ? [roundCoord(f.labelAt[0] + dx), roundCoord(f.labelAt[1] + dz)]
+    : xzCentroid(ring)
+  return { ...f, ring, labelAt }
+}
+
+export function setModelFootprintVertex(f: ModelFootprint, index: number, pt: Point2): ModelFootprint {
+  const ring = setRingVertex(f.ring, index, pt)
+  return { ...f, ring, labelAt: xzCentroid(ring) }
 }
 
 export function xzCentroid(points: Point2[]): Point2 {
@@ -171,15 +190,8 @@ export async function loadModelFootprints(projectId: string): Promise<ModelFootp
   }
   if (!local) return file!
   if (!file) return local
-  const byId = new Map<string, ModelFootprint>()
-  for (const v of file.zones) byId.set(v.id, v)
-  for (const v of local.zones) byId.set(v.id, v)
-  return {
-    projectId,
-    modelRef: local.modelRef ?? file.modelRef,
-    updatedAt: local.updatedAt > file.updatedAt ? local.updatedAt : file.updatedAt,
-    zones: [...byId.values()],
-  }
+  if (local.updatedAt >= file.updatedAt) return local
+  return file
 }
 
 /** Write public/.../zones/model-footprints.json via Vite (LAN / --host). */

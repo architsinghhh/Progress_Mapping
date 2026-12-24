@@ -29,7 +29,7 @@ export type VillaFootprintsFile = {
   villas: VillaFootprint[]
 }
 
-const storageKey = (projectId: string) => `pm.villaFootprints.${projectId}.v1`
+const storageKey = (projectId: string) => `pm.villaFootprints.${projectId}.v3`
 
 export function villaFootprintsUrl(projectId: string): string | null {
   return projectAssetUrl(projectId, 'zones', 'villa-footprints.json')
@@ -58,6 +58,52 @@ export function boxFromCorners(a: Point2, b: Point2): Point2[] {
     [x1, y1],
     [x0, y1],
   ]
+}
+
+export function roundCoord(n: number, digits = 3): number {
+  const p = 10 ** digits
+  return Math.round(n * p) / p
+}
+
+export function ringIsClosed(ring: Point2[]): boolean {
+  if (ring.length < 2) return false
+  const a = ring[0]!
+  const b = ring[ring.length - 1]!
+  return a[0] === b[0] && a[1] === b[1]
+}
+
+/** Vertices that can be dragged (drop the duplicate close point). */
+export function editableRingVertices(ring: Point2[]): Point2[] {
+  return ringIsClosed(ring) ? ring.slice(0, -1) : ring
+}
+
+export function translateRing(ring: Point2[], du: number, dv: number): Point2[] {
+  return ring.map(([u, v]) => [roundCoord(u + du), roundCoord(v + dv)])
+}
+
+export function translateFootprint(f: VillaFootprint, du: number, dv: number): VillaFootprint {
+  const ring = translateRing(f.ring, du, dv)
+  const labelAt: Point2 = f.labelAt
+    ? [roundCoord(f.labelAt[0] + du), roundCoord(f.labelAt[1] + dv)]
+    : polygonCentroid(ring)
+  return { ...f, ring, labelAt }
+}
+
+export function setRingVertex(ring: Point2[], index: number, pt: Point2): Point2[] {
+  if (index < 0 || index >= ring.length) return ring
+  const next = ring.map((p, i) =>
+    i === index ? ([roundCoord(pt[0]), roundCoord(pt[1])] as Point2) : p,
+  )
+  if (ringIsClosed(ring)) {
+    if (index === 0) next[next.length - 1] = next[0]!
+    if (index === next.length - 1) next[0] = next[next.length - 1]!
+  }
+  return next
+}
+
+export function setFootprintVertex(f: VillaFootprint, index: number, pt: Point2): VillaFootprint {
+  const ring = setRingVertex(f.ring, index, pt)
+  return { ...f, ring, labelAt: polygonCentroid(ring) }
 }
 
 export function pointInRing(pt: Point2, ring: Point2[]): boolean {
@@ -156,7 +202,10 @@ async function fetchProjectFile(projectId: string): Promise<VillaFootprintsFile 
   }
 }
 
-/** Merge file + localStorage (local wins on same id). */
+/**
+ * Local edits are a full snapshot. Newer local wins so moved/deleted zones
+ * stay gone until Save publishes the JSON; a newer published file wins.
+ */
 export async function loadVillaFootprints(projectId: string): Promise<VillaFootprintsFile> {
   const file = await fetchProjectFile(projectId)
   const local = readLocal(projectId)
@@ -165,15 +214,8 @@ export async function loadVillaFootprints(projectId: string): Promise<VillaFootp
   }
   if (!local) return file!
   if (!file) return local
-  const byId = new Map<string, VillaFootprint>()
-  for (const v of file.villas) byId.set(v.id, v)
-  for (const v of local.villas) byId.set(v.id, v)
-  return {
-    projectId,
-    orthoRef: local.orthoRef ?? file.orthoRef,
-    updatedAt: local.updatedAt > file.updatedAt ? local.updatedAt : file.updatedAt,
-    villas: [...byId.values()],
-  }
+  if (local.updatedAt >= file.updatedAt) return local
+  return file
 }
 
 /** Write public/.../zones/villa-footprints.json via Vite (LAN / --host). */
@@ -239,6 +281,20 @@ export function clearVillaFootprintsLocal(projectId: string) {
 
 export function villaRowKey(v: ParsedVillaRow): string {
   return v.wing.trim()
+}
+
+/** Map a footprint id onto the workbook villa / amenity row. */
+export function excelRowForFootprint(
+  footprintId: string,
+  villas: ParsedVillaRow[],
+): ParsedVillaRow | undefined {
+  const id = footprintId.trim()
+  const exact = villas.find((v) => villaRowKey(v) === id)
+  if (exact) return exact
+  if (/^S0?7$/i.test(id) || /^S0?8$/i.test(id)) {
+    return villas.find((v) => /^S\s*0?7\s*\/\s*0?8$/i.test(v.wing.trim()))
+  }
+  return undefined
 }
 
 /** Villa unit colors. */

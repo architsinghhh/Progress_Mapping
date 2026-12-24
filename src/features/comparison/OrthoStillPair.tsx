@@ -15,6 +15,35 @@ import {
 } from '@/shared/ui/ViewerInteractionGate'
 import { getCachedImageAspect, preloadImage, preloadImages } from '@/shared/lib/preloadImage'
 import { usePinchZoom } from '@/shared/lib/usePinchZoom'
+import { PpmZoneNameChip, PpmZoneOverlay } from '@/features/comparison/PpmZoneOverlay'
+import { clientToPixel } from '@/features/comparison/orthoViewMap'
+import {
+  usePpmZoneStatuses,
+  useVillaFootprints,
+  zoneAtPixel,
+  zonesOnOrtho,
+  type PpmZoneShape,
+} from '@/features/comparison/ppmZones'
+
+const ZONE_TAP_PX = 5
+
+function zoneShape(shapes: PpmZoneShape[], id: string | null): PpmZoneShape | null {
+  if (!id) return null
+  return shapes.find((shape) => shape.id === id) ?? null
+}
+
+function pickZoneAt(
+  clientX: number,
+  clientY: number,
+  host: HTMLElement,
+  transform: Transform,
+  image: { w: number; h: number },
+  shapes: PpmZoneShape[],
+): string | null {
+  const pixel = clientToPixel(clientX, clientY, host, transform, image)
+  if (!pixel) return null
+  return zoneAtPixel(shapes, pixel)?.id ?? null
+}
 
 const FIT_SCALE = 1
 /** Default: cannot zoom out past fit-to-frame. */
@@ -38,6 +67,8 @@ type OrthoStillProps = {
   interactive?: boolean
   /** Skip double-click gate — side-by-side / always-on zoom. */
   skipGate?: boolean
+  projectId?: string
+  zonesOn?: boolean
 }
 
 type Transform = { scale: number; tx: number; ty: number }
@@ -162,10 +193,17 @@ function OrthoStillInner({
   showReset = false,
   onReset,
   interactive = true,
+  projectId,
+  zonesOn = false,
 }: OrthoStillProps) {
   const { allowInteract, active: viewerActive, activate } = useViewerInteraction()
   const zoomFloor = Math.max(0.25, minZoom)
   const hostRef = useRef<HTMLDivElement>(null)
+  const [hostSize, setHostSize] = useState({ w: 0, h: 0 })
+  const [imageSize, setImageSize] = useState<{ w: number; h: number } | null>(null)
+  const footprints = useVillaFootprints(zonesOn ? projectId : undefined)
+  const zoneStatuses = usePpmZoneStatuses(zonesOn ? footprints : null)
+  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null)
   const [local, setLocal] = useState<Transform>(identity)
   const controlled = scaleProp != null
   const scale = controlled ? scaleProp : local.scale
@@ -186,6 +224,49 @@ function OrthoStillInner({
   useEffect(() => {
     if (!controlled) setLocal(identity)
   }, [src, controlled])
+
+  useEffect(() => {
+    const host = hostRef.current
+    if (!host) return
+    const measure = () => setHostSize({ w: host.clientWidth, h: host.clientHeight })
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(host)
+    return () => ro.disconnect()
+  }, [src])
+
+  useEffect(() => {
+    if (!src) {
+      setImageSize(null)
+      return
+    }
+    let alive = true
+    void preloadImage(src)
+      .then((img) => {
+        if (!alive) return
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          setImageSize({ w: img.naturalWidth, h: img.naturalHeight })
+        }
+      })
+      .catch(() => {
+        if (alive) setImageSize(null)
+      })
+    return () => {
+      alive = false
+    }
+  }, [src])
+
+  const zoneShapes = zonesOn ? zonesOnOrtho(footprints, projectId, src, imageSize, zoneStatuses) : []
+  const zoneShapesRef = useRef(zoneShapes)
+  zoneShapesRef.current = zoneShapes
+  const imageSizeRef = useRef(imageSize)
+  imageSizeRef.current = imageSize
+  const zonesOnRef = useRef(zonesOn)
+  zonesOnRef.current = zonesOn
+
+  useEffect(() => {
+    setSelectedZoneId(null)
+  }, [src, zonesOn])
 
   const apply = useCallback(
     (next: Transform) => {
@@ -279,20 +360,35 @@ function OrthoStillInner({
 
   const onPointerDown = useCallback(
     (e: ReactPointerEvent) => {
-      if (!interactive || e.button !== 0) return
+      if (e.button !== 0 && e.button !== 1) return
       if ((e.target as Element | null)?.closest?.('button')) return
       if (pinchActiveRef.current) return
-      if (!allowInteract()) return
-      e.preventDefault()
-      e.stopPropagation()
+      const middlePan = e.button === 1
+      if (middlePan && interactive) activate()
+      const canPan = middlePan ? interactive : interactive && viewerActive
+      if (!canPan) {
+        if (interactive) allowInteract()
+        if (!zonesOnRef.current) return
+      } else {
+        e.preventDefault()
+        e.stopPropagation()
+      }
 
       endPan()
-      dragging.current = true
-      setIsDragging(true)
-      last.current = { x: e.clientX, y: e.clientY }
+      const start = { x: e.clientX, y: e.clientY }
+      let panned = false
+      if (canPan) {
+        dragging.current = true
+        setIsDragging(true)
+        last.current = start
+      }
 
       const onMove = (ev: PointerEvent) => {
-        if (!dragging.current || pinchActiveRef.current) return
+        if (pinchActiveRef.current) return
+        if (!panned && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > ZONE_TAP_PX) {
+          panned = true
+        }
+        if (!canPan || !dragging.current) return
         ev.preventDefault()
         const dx = ev.clientX - last.current.x
         const dy = ev.clientY - last.current.y
@@ -304,7 +400,17 @@ function OrthoStillInner({
           ty: t.ty + dy,
         })
       }
-      const onUp = () => endPan()
+      const onUp = (ev: PointerEvent) => {
+        endPan()
+        if (ev.type === 'pointercancel') return
+        if (middlePan || panned || pinchActiveRef.current || !zonesOnRef.current) return
+        const host = hostRef.current
+        const image = imageSizeRef.current
+        if (!host || !image) return
+        setSelectedZoneId(
+          pickZoneAt(ev.clientX, ev.clientY, host, transformRef.current, image, zoneShapesRef.current),
+        )
+      }
 
       window.addEventListener('pointermove', onMove, { passive: false })
       window.addEventListener('pointerup', onUp)
@@ -315,7 +421,7 @@ function OrthoStillInner({
         window.removeEventListener('pointercancel', onUp)
       }
     },
-    [interactive, allowInteract, endPan],
+    [interactive, allowInteract, viewerActive, activate, endPan],
   )
 
   const frame = (
@@ -340,6 +446,7 @@ function OrthoStillInner({
       }}
       data-lenis-prevent={interactive && viewerActive ? true : undefined}
       onPointerDown={onPointerDown}
+      onAuxClick={(e) => e.preventDefault()}
       onContextMenu={(e) => e.preventDefault()}
     >
       {src ? (
@@ -367,6 +474,21 @@ function OrthoStillInner({
           </p>
         </div>
       )}
+      {zonesOn && imageSize ? (
+        <PpmZoneOverlay
+          shapes={zoneShapes}
+          hostSize={hostSize}
+          image={imageSize}
+          transform={{ scale, tx, ty }}
+          selectedId={selectedZoneId}
+        />
+      ) : null}
+      {zonesOn ? (
+        <PpmZoneNameChip
+          label={zoneShape(zoneShapes, selectedZoneId)?.label ?? null}
+          status={zoneShape(zoneShapes, selectedZoneId)?.status}
+        />
+      ) : null}
       {label ? <div className="compare-tag left-2 z-20">{label}</div> : null}
       {src && showReset ? (
         <div className="pointer-events-none absolute right-2 bottom-2 z-30 flex items-center gap-1">
@@ -465,10 +587,14 @@ function SideStillPane({
   src,
   label,
   aspect,
+  projectId,
+  zonesOn,
 }: {
   src: string | null
   label: string
   aspect: number | null
+  projectId?: string
+  zonesOn?: boolean
 }) {
   const [ready, setReady] = useState(() => Boolean(src && getCachedImageAspect(src)))
   const [error, setError] = useState(false)
@@ -499,7 +625,14 @@ function SideStillPane({
 
   return (
     <OrthoAspectFrame aspect={aspect} className="compare-frame--static min-h-[280px]">
-      <OrthoStill src={src} label={label} objectFit="contain" showReset />
+      <OrthoStill
+        src={src}
+        label={label}
+        objectFit="contain"
+        showReset
+        projectId={projectId}
+        zonesOn={zonesOn}
+      />
       {!ready && src && !error ? (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-[#d6d0c2]/75 text-[11px] font-semibold text-slate-600">
           Loading {label}…
@@ -519,11 +652,15 @@ export function OrthoStillSideBySide({
   nowSrc,
   thenLabel,
   nowLabel,
+  projectId,
+  zonesOn,
 }: {
   thenSrc: string | null
   nowSrc: string | null
   thenLabel: string
   nowLabel: string
+  projectId?: string
+  zonesOn?: boolean
 }) {
   const thenAspect = useImageAspect(thenSrc)
   const nowAspect = useImageAspect(nowSrc)
@@ -535,8 +672,20 @@ export function OrthoStillSideBySide({
 
   return (
     <div className="grid min-h-0 w-full grid-cols-1 gap-3 lg:grid-cols-2">
-      <SideStillPane src={thenSrc} label={thenLabel} aspect={thenAspect ?? aspect} />
-      <SideStillPane src={nowSrc} label={nowLabel} aspect={nowAspect ?? aspect} />
+      <SideStillPane
+        src={thenSrc}
+        label={thenLabel}
+        aspect={thenAspect ?? aspect}
+        projectId={projectId}
+        zonesOn={zonesOn}
+      />
+      <SideStillPane
+        src={nowSrc}
+        label={nowLabel}
+        aspect={nowAspect ?? aspect}
+        projectId={projectId}
+        zonesOn={zonesOn}
+      />
     </div>
   )
 }
@@ -549,6 +698,8 @@ type OrthoStillSliderProps = {
   nowLabel?: string
   rangeLabel?: string
   onSliderPosition?: (pct: number) => void
+  projectId?: string
+  zonesOn?: boolean
 }
 
 export function OrthoStillSlider(props: OrthoStillSliderProps) {
@@ -567,6 +718,8 @@ function OrthoStillSliderInner({
   nowLabel,
   rangeLabel,
   onSliderPosition,
+  projectId,
+  zonesOn = false,
 }: OrthoStillSliderProps) {
   const [t, setT] = useState<Transform>(identity)
   const tRef = useRef(t)
@@ -576,9 +729,19 @@ function OrthoStillSliderInner({
   const aspect =
     thenAspect && nowAspect ? Math.max(thenAspect, nowAspect) : (thenAspect ?? nowAspect)
   const trackRef = useRef<HTMLDivElement>(null)
+  const [hostSize, setHostSize] = useState({ w: 0, h: 0 })
+  const [thenSize, setThenSize] = useState<{ w: number; h: number } | null>(null)
+  const [nowSize, setNowSize] = useState<{ w: number; h: number } | null>(null)
+  const footprints = useVillaFootprints(zonesOn ? projectId : undefined)
+  const zoneStatuses = usePpmZoneStatuses(zonesOn ? footprints : null)
+  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null)
   const sliderDragging = useRef(false)
   const panDragging = useRef(false)
   const last = useRef({ x: 0, y: 0 })
+  const tapStart = useRef({ x: 0, y: 0 })
+  const tapMoved = useRef(false)
+  const sliderPositionRef = useRef(sliderPosition)
+  sliderPositionRef.current = sliderPosition
   const [nowReady, setNowReady] = useState(false)
   const [thenReady, setThenReady] = useState(false)
   const [nowError, setNowError] = useState(false)
@@ -587,6 +750,75 @@ function OrthoStillSliderInner({
   useEffect(() => {
     setT(identity)
   }, [thenSrc, nowSrc])
+
+  useEffect(() => {
+    const host = trackRef.current
+    if (!host) return
+    const measure = () => setHostSize({ w: host.clientWidth, h: host.clientHeight })
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(host)
+    return () => ro.disconnect()
+  }, [thenSrc, nowSrc])
+
+  useEffect(() => {
+    if (!thenSrc) {
+      setThenSize(null)
+      return
+    }
+    let alive = true
+    void preloadImage(thenSrc)
+      .then((img) => {
+        if (!alive) return
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          setThenSize({ w: img.naturalWidth, h: img.naturalHeight })
+        }
+      })
+      .catch(() => {
+        if (alive) setThenSize(null)
+      })
+    return () => {
+      alive = false
+    }
+  }, [thenSrc])
+
+  useEffect(() => {
+    if (!nowSrc) {
+      setNowSize(null)
+      return
+    }
+    let alive = true
+    void preloadImage(nowSrc)
+      .then((img) => {
+        if (!alive) return
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          setNowSize({ w: img.naturalWidth, h: img.naturalHeight })
+        }
+      })
+      .catch(() => {
+        if (alive) setNowSize(null)
+      })
+    return () => {
+      alive = false
+    }
+  }, [nowSrc])
+
+  const thenZones = zonesOn ? zonesOnOrtho(footprints, projectId, thenSrc, thenSize, zoneStatuses) : []
+  const nowZones = zonesOn ? zonesOnOrtho(footprints, projectId, nowSrc, nowSize, zoneStatuses) : []
+  const thenZonesRef = useRef(thenZones)
+  thenZonesRef.current = thenZones
+  const nowZonesRef = useRef(nowZones)
+  nowZonesRef.current = nowZones
+  const thenSizeRef = useRef(thenSize)
+  thenSizeRef.current = thenSize
+  const nowSizeRef = useRef(nowSize)
+  nowSizeRef.current = nowSize
+  const zonesOnRef = useRef(zonesOn)
+  zonesOnRef.current = zonesOn
+
+  useEffect(() => {
+    setSelectedZoneId(null)
+  }, [thenSrc, nowSrc, zonesOn])
 
   useEffect(() => {
     setNowError(false)
@@ -725,26 +957,46 @@ function OrthoStillSliderInner({
           touchAction: viewerActive ? 'none' : 'pan-y',
         }}
         onPointerDown={(e) => {
-          if (e.button !== 0) return
+          if (e.button !== 0 && e.button !== 1) return
           if (pinchActiveRef.current) return
           if ((e.target as Element | null)?.closest?.('button')) return
-          if ((e.target as Element | null)?.closest?.('.compare-handle')) {
+          if (e.button === 0 && (e.target as Element | null)?.closest?.('.compare-handle')) {
             if (!onSliderPosition) return
             sliderDragging.current = true
             e.currentTarget.setPointerCapture(e.pointerId)
             moveSliderTo(e.clientX)
             return
           }
-          if (!allowInteract()) return
-          panDragging.current = true
-          last.current = { x: e.clientX, y: e.clientY }
+          const middlePan = e.button === 1
+          if (middlePan) {
+            e.preventDefault()
+            activate()
+          }
+          const canPan = middlePan || viewerActive
+          if (!canPan) {
+            allowInteract()
+            if (!zonesOnRef.current) return
+          }
+          tapStart.current = { x: e.clientX, y: e.clientY }
+          tapMoved.current = middlePan
+          if (canPan) {
+            panDragging.current = true
+            last.current = { x: e.clientX, y: e.clientY }
+          }
           e.currentTarget.setPointerCapture(e.pointerId)
         }}
+        onAuxClick={(e) => e.preventDefault()}
         onPointerMove={(e) => {
           if (pinchActiveRef.current) return
           if (sliderDragging.current) {
             moveSliderTo(e.clientX)
             return
+          }
+          if (
+            !tapMoved.current &&
+            Math.hypot(e.clientX - tapStart.current.x, e.clientY - tapStart.current.y) > ZONE_TAP_PX
+          ) {
+            tapMoved.current = true
           }
           if (!panDragging.current) return
           const dx = e.clientX - last.current.x
@@ -752,13 +1004,24 @@ function OrthoStillSliderInner({
           last.current = { x: e.clientX, y: e.clientY }
           setT((prev) => ({ ...prev, tx: prev.tx + dx, ty: prev.ty + dy }))
         }}
-        onPointerUp={() => {
+        onPointerUp={(e) => {
+          const wasSlider = sliderDragging.current
           sliderDragging.current = false
           panDragging.current = false
+          if (wasSlider || tapMoved.current || pinchActiveRef.current || !zonesOnRef.current) return
+          const host = trackRef.current
+          if (!host) return
+          const rect = host.getBoundingClientRect()
+          const onThen = ((e.clientX - rect.left) / rect.width) * 100 < sliderPositionRef.current
+          const image = onThen ? thenSizeRef.current : nowSizeRef.current
+          const shapes = onThen ? thenZonesRef.current : nowZonesRef.current
+          if (!image) return
+          setSelectedZoneId(pickZoneAt(e.clientX, e.clientY, host, tRef.current, image, shapes))
         }}
         onPointerCancel={() => {
           sliderDragging.current = false
           panDragging.current = false
+          tapMoved.current = true
         }}
         onLostPointerCapture={() => {
           sliderDragging.current = false
@@ -825,6 +1088,40 @@ function OrthoStillSliderInner({
             </div>
           ) : null}
         </div>
+
+        {zonesOn && nowSize ? (
+          <PpmZoneOverlay
+            shapes={nowZones}
+            hostSize={hostSize}
+            image={nowSize}
+            transform={t}
+            selectedId={selectedZoneId}
+            clipPath={`inset(0 0 0 ${sliderPosition}%)`}
+          />
+        ) : null}
+        {zonesOn && thenSize ? (
+          <PpmZoneOverlay
+            shapes={thenZones}
+            hostSize={hostSize}
+            image={thenSize}
+            transform={t}
+            selectedId={selectedZoneId}
+            clipPath={`inset(0 ${100 - sliderPosition}% 0 0)`}
+          />
+        ) : null}
+        {zonesOn ? (
+          <PpmZoneNameChip
+            label={
+              zoneShape(nowZones, selectedZoneId)?.label ??
+              zoneShape(thenZones, selectedZoneId)?.label ??
+              null
+            }
+            status={
+              zoneShape(nowZones, selectedZoneId)?.status ??
+              zoneShape(thenZones, selectedZoneId)?.status
+            }
+          />
+        ) : null}
 
         <div className="compare-handle" style={{ left: `${sliderPosition}%` }}>
           <div className="compare-knob">{'<>'}</div>

@@ -32,7 +32,9 @@ export function ExecutiveSummaryModal() {
   }, [zones, zonesFromExcel, factor])
 
   const villaStats = useMemo(() => {
-    const rows = excelVillas.filter((v) => v.wing && !/overall\s*site/i.test(v.section))
+    const rows = excelVillas.filter(
+      (v) => v.wing && !/overall\s*site/i.test(v.section) && (v.unitKind ?? 'villa') === 'villa',
+    )
     const behind = rows.filter((v) => isVillaBehindSchedule(v))
     const delayed = rows.filter((v) => isVillaDelayed(v))
     const completed = rows.filter((v) => isVillaCompleted(v))

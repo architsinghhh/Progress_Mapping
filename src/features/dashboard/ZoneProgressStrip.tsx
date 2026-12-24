@@ -117,7 +117,13 @@ export function ZoneProgressStrip() {
   const villaRows = useMemo(() => {
     if (!zonesFromExcel || !excelVillas.length) return []
     return excelVillas
-      .filter((v) => v.section && v.wing && !/overall\s*site/i.test(v.section))
+      .filter(
+        (v) =>
+          v.section &&
+          v.wing &&
+          !/overall\s*site/i.test(v.section) &&
+          (v.unitKind ?? 'villa') === 'villa',
+      )
       .map((v) => {
         const actualPct = excelSnapDate ? villaPctForExcelSnapshot(v, excelSnapDate) : v.actualPct
         const row = { ...v, actualPct }

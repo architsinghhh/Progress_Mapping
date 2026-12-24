@@ -5,6 +5,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { createGltfLoader } from '@/features/model3d/createGltfLoader'
 import { getOrFetchModelBuffer } from '@/features/model3d/model3dRemoteCache'
 import { cn } from '@/shared/lib/utils'
+import { declutterViewerLabels } from '@/shared/lib/viewerLabels'
 import type { OrthoZoneLayer } from '@/features/site-plan/OrthoZoneMap'
 import {
   ViewerInteractionGate,
@@ -12,7 +13,7 @@ import {
   useViewerReset,
 } from '@/shared/ui/ViewerInteractionGate'
 import type { Point2 } from '@/features/site-plan/zoneFootprints'
-import type { VillaFootprint } from '@/features/site-plan/villaFootprints'
+import { pointInRing, type VillaFootprint } from '@/features/site-plan/villaFootprints'
 import type { ModelZoneLayer } from '@/features/site-plan/modelFootprints'
 import {
   DEFAULT_ZONE_WORLD_ALIGN,
@@ -615,8 +616,30 @@ type SitePlan3DZoneViewProps = {
   onMapTap?: (uv: Point2) => void
   onMapClick?: (uv: Point2) => void
   pickMode?: boolean
+  /** Mark-zones editor: orbit/zoom stay on, no double-click unlock. */
+  skipGate?: boolean
+  moveMode?: boolean
+  selectedIds?: string[]
+  onWorldSelect?: (id: string | null, additive: boolean) => void
+  onWorldTranslate?: (ids: string[], dx: number, dz: number) => void
+  onWorldTranslateEnd?: () => void
   active?: boolean
   compact?: boolean
+}
+
+function hitWorldZone(zones: ModelZoneLayer[], pt: Point2): ModelZoneLayer | null {
+  const ready = zones.filter((z) => z.ring.length >= 3)
+  for (let i = ready.length - 1; i >= 0; i--) {
+    const z = ready[i]!
+    if (z.variant === 'parent') continue
+    if (pointInRing(pt, z.ring)) return z
+  }
+  for (let i = ready.length - 1; i >= 0; i--) {
+    const z = ready[i]!
+    if (z.variant !== 'parent') continue
+    if (pointInRing(pt, z.ring)) return z
+  }
+  return null
 }
 
 /**
@@ -640,6 +663,11 @@ function SitePlan3DZoneViewInner({
   onMapTap,
   onMapClick,
   pickMode = false,
+  moveMode = false,
+  selectedIds = [],
+  onWorldSelect,
+  onWorldTranslate,
+  onWorldTranslateEnd,
   active = true,
 }: SitePlan3DZoneViewProps) {
   const { active: viewerActive } = useViewerInteraction()
@@ -684,6 +712,16 @@ function SitePlan3DZoneViewInner({
   onMapClickRef.current = onMapClick
   const pickModeRef = useRef(pickMode)
   pickModeRef.current = pickMode
+  const moveModeRef = useRef(moveMode)
+  moveModeRef.current = moveMode
+  const selectedIdsRef = useRef(selectedIds)
+  selectedIdsRef.current = selectedIds
+  const onWorldSelectRef = useRef(onWorldSelect)
+  onWorldSelectRef.current = onWorldSelect
+  const onWorldTranslateRef = useRef(onWorldTranslate)
+  onWorldTranslateRef.current = onWorldTranslate
+  const onWorldTranslateEndRef = useRef(onWorldTranslateEnd)
+  onWorldTranslateEndRef.current = onWorldTranslateEnd
   const activeRef = useRef(active)
   activeRef.current = active
   const alignRef = useRef(align)
@@ -788,7 +826,7 @@ function SitePlan3DZoneViewInner({
       height: '100%',
       display: 'block',
       touchAction: 'none',
-      cursor: pickModeRef.current ? 'crosshair' : 'grab',
+      cursor: moveModeRef.current ? 'move' : pickModeRef.current ? 'crosshair' : 'grab',
     })
 
     pmrem = new THREE.PMREMGenerator(renderer)
@@ -938,7 +976,12 @@ function SitePlan3DZoneViewInner({
           })
         }
       }
-      setLabels(next)
+      const preferred = [
+        ...(useWorldRef.current ? (worldZonesRef.current ?? []) : zonesRef.current)
+          .filter((z) => z.active)
+          .map((z) => z.id),
+      ]
+      setLabels(declutterViewerLabels(next, preferred))
     }
 
     const onResize = () => {
@@ -953,18 +996,109 @@ function SitePlan3DZoneViewInner({
     }
 
     let moved = false
-    const onPointerDown = () => {
-      moved = false
-      if (renderer) {
-        renderer.domElement.style.cursor = pickModeRef.current ? 'crosshair' : 'grabbing'
-      }
+    let zoneDrag = false
+    let dragIds: string[] = []
+    let lastXZ: Point2 | null = null
+    let hitIdAtDown: string | null = null
+    let additiveAtDown = false
+    let downX = 0
+    let downY = 0
+    let lastPickTap = 0
+
+    const xzFromEvent = (e: PointerEvent): Point2 | null => {
+      if (!renderer) return null
+      const rect = renderer.domElement.getBoundingClientRect()
+      if (rect.width <= 0 || rect.height <= 0) return null
+      ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1
+      ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1
+      raycaster.setFromCamera(ndc, camera)
+      if (!raycaster.ray.intersectPlane(groundPlane, hit)) return null
+      return [hit.x, hit.z]
     }
-    const onPointerMove = () => {
-      moved = true
+
+    const restoreControls = () => {
+      if (!controls) return
+      const armed = viewerActiveRef.current
+      controls.enabled = true
+      controls.enablePan = armed
+      controls.enableZoom = armed
+      controls.enableRotate = armed
+    }
+
+    const onPointerDown = (e: PointerEvent) => {
+      moved = false
+      zoneDrag = false
+      dragIds = []
+      lastXZ = null
+      hitIdAtDown = null
+      additiveAtDown = e.shiftKey || e.metaKey || e.ctrlKey
+      downX = e.clientX
+      downY = e.clientY
+      if (renderer) {
+        renderer.domElement.style.cursor = moveModeRef.current
+          ? 'move'
+          : pickModeRef.current
+            ? 'crosshair'
+            : 'grabbing'
+      }
+      if (!moveModeRef.current || !useWorldRef.current) return
+      const xz = xzFromEvent(e)
+      const hitZone = xz ? hitWorldZone(worldZonesRef.current ?? [], xz) : null
+      hitIdAtDown = hitZone?.id ?? null
+      lastXZ = xz
+      if (!hitZone) return
+      zoneDrag = true
+      const current = selectedIdsRef.current
+      if (additiveAtDown) {
+        dragIds = current.includes(hitZone.id) ? current : [...current, hitZone.id]
+      } else if (current.includes(hitZone.id)) {
+        dragIds = current
+      } else {
+        dragIds = [hitZone.id]
+        onWorldSelectRef.current?.(hitZone.id, false)
+      }
+      if (controls) controls.enabled = false
+      try {
+        renderer?.domElement.setPointerCapture(e.pointerId)
+      } catch {
+        /* ignore */
+      }
+      e.stopPropagation()
+    }
+    const onPointerMove = (e: PointerEvent) => {
+      if (!zoneDrag) {
+        moved = true
+        return
+      }
+      if (Math.abs(e.clientX - downX) + Math.abs(e.clientY - downY) > 4) moved = true
+      if (!moved) return
+      const xz = xzFromEvent(e)
+      if (!xz || !lastXZ) return
+      const dx = xz[0] - lastXZ[0]
+      const dz = xz[1] - lastXZ[1]
+      lastXZ = xz
+      if ((dx !== 0 || dz !== 0) && dragIds.length) {
+        onWorldTranslateRef.current?.(dragIds, dx, dz)
+      }
     }
     const onPointerUp = (e: PointerEvent) => {
       if (renderer) {
-        renderer.domElement.style.cursor = pickModeRef.current ? 'crosshair' : 'grab'
+        renderer.domElement.style.cursor = moveModeRef.current
+          ? 'move'
+          : pickModeRef.current
+            ? 'crosshair'
+            : 'grab'
+      }
+      if (zoneDrag) {
+        zoneDrag = false
+        restoreControls()
+        if (moved) onWorldTranslateEndRef.current?.()
+        else if (hitIdAtDown) onWorldSelectRef.current?.(hitIdAtDown, additiveAtDown)
+        return
+      }
+      if (moveModeRef.current) {
+        if (!moved) onWorldSelectRef.current?.(null, false)
+        return
       }
       if (moved || !renderer) return
       const rect = renderer.domElement.getBoundingClientRect()
@@ -973,6 +1107,15 @@ function SitePlan3DZoneViewInner({
       ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1
       raycaster.setFromCamera(ndc, camera)
       if (!raycaster.ray.intersectPlane(groundPlane, hit)) return
+
+      if (pickModeRef.current) {
+        const now = Date.now()
+        if (now - lastPickTap < 320) {
+          lastPickTap = 0
+          return
+        }
+        lastPickTap = now
+      }
 
       if (useWorldRef.current) {
         const handler = pickModeRef.current
@@ -996,7 +1139,7 @@ function SitePlan3DZoneViewInner({
       ])
     }
 
-    renderer.domElement.addEventListener('pointerdown', onPointerDown)
+    renderer.domElement.addEventListener('pointerdown', onPointerDown, true)
     renderer.domElement.addEventListener('pointermove', onPointerMove)
     renderer.domElement.addEventListener('pointerup', onPointerUp)
 
@@ -1111,7 +1254,7 @@ function SitePlan3DZoneViewInner({
       cancelled = true
       cancelAnimationFrame(raf)
       ro.disconnect()
-      renderer?.domElement.removeEventListener('pointerdown', onPointerDown)
+      renderer?.domElement.removeEventListener('pointerdown', onPointerDown, true)
       renderer?.domElement.removeEventListener('pointermove', onPointerMove)
       renderer?.domElement.removeEventListener('pointerup', onPointerUp)
       controls?.dispose()
@@ -1188,7 +1331,7 @@ function SitePlan3DZoneViewInner({
       ))}
 
       {status === 'ready' ? (
-        <div className="absolute top-2 right-2 z-20 flex flex-col items-end gap-1.5">
+        <div className="absolute top-2 right-2 z-30 flex flex-col items-end gap-1.5">
           <button
             type="button"
             className="rounded-md bg-slate-900/80 px-2 py-1 text-[10px] font-bold text-white hover:bg-slate-900"
@@ -1375,7 +1518,9 @@ function SitePlan3DZoneViewInner({
         <div className="pointer-events-none absolute bottom-2 right-2 z-10 rounded bg-white/85 px-1.5 py-0.5 text-[9px] text-slate-500">
           {!viewerActive
             ? 'Double-click to orbit · tap still works'
-            : pickMode
+            : moveMode
+              ? 'Tap select · Shift add · drag to move zones'
+              : pickMode
               ? useWorldZones
                 ? 'Orbit drag · tap places on 3D model (separate from 2D)'
                 : 'Orbit drag · tap to place'
@@ -1389,6 +1534,9 @@ function SitePlan3DZoneViewInner({
 }
 
 export function SitePlan3DZoneView(props: SitePlan3DZoneViewProps) {
+  if (props.skipGate) {
+    return <SitePlan3DZoneViewInner {...props} />
+  }
   return (
     <ViewerInteractionGate label="3D site" className={cn('h-full min-h-0', props.className)}>
       <SitePlan3DZoneViewInner {...props} className="h-full min-h-0" />

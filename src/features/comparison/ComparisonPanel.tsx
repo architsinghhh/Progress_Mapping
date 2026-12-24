@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { differenceInCalendarDays, parseISO } from 'date-fns'
-import { Columns2, SplitSquareHorizontal } from 'lucide-react'
+import { Columns2, Layers, Ruler, SplitSquareHorizontal } from 'lucide-react'
 import { Panel } from '@/shared/ui/Panel'
 import { useAppStore } from '@/store/appStore'
 import { cn } from '@/shared/lib/utils'
@@ -19,6 +19,8 @@ import {
   surveyOrthosForProject,
 } from '@/features/comparison/orthoSource'
 import { OrthoStillSideBySide, OrthoStillSlider } from '@/features/comparison/OrthoStillPair'
+import { OrthoMeasurePanel } from '@/features/comparison/OrthoMeasureView'
+import { PpmZoneStatusLegend } from '@/features/comparison/PpmZoneOverlay'
 import { modelStageForMission } from '@/entities/constructionStages'
 import type { Project } from '@/entities/types'
 import { preloadImages } from '@/shared/lib/preloadImage'
@@ -192,11 +194,17 @@ export function ComparisonPanel() {
   const trackRef = useRef<HTMLDivElement>(null)
   const draggingRef = useRef(false)
   const [viewLayout, setViewLayout] = useState<ViewLayout>('slider')
+  const [measureOpen, setMeasureOpen] = useState(false)
+  const [zonesOn, setZonesOn] = useState(true)
 
   // Floor-wise lives on Progress now — bounce stale mode back to ortho
   useEffect(() => {
     if (comparisonMode === 'floor') setComparisonMode('ortho')
   }, [comparisonMode, setComparisonMode])
+
+  useEffect(() => {
+    if (comparisonMode === 'dem') setMeasureOpen(false)
+  }, [comparisonMode])
 
   const surveyMode: SurveyMode = comparisonMode === 'dem' ? 'dem' : 'ortho'
   const useDemStills = (hasCapture || surveyDems) && surveyMode === 'dem'
@@ -277,10 +285,13 @@ export function ComparisonPanel() {
           <div className="chip-row">
             <button
               type="button"
-              onClick={() => setViewLayout('slider')}
+              onClick={() => {
+                setMeasureOpen(false)
+                setViewLayout('slider')
+              }}
               className={cn(
                 'layer-chip inline-flex items-center gap-1',
-                viewLayout === 'slider' && 'is-active',
+                !measureOpen && viewLayout === 'slider' && 'is-active',
               )}
             >
               <SplitSquareHorizontal className="size-3" />
@@ -288,10 +299,13 @@ export function ComparisonPanel() {
             </button>
             <button
               type="button"
-              onClick={() => setViewLayout('side')}
+              onClick={() => {
+                setMeasureOpen(false)
+                setViewLayout('side')
+              }}
               className={cn(
                 'layer-chip inline-flex items-center gap-1',
-                viewLayout === 'side' && 'is-active',
+                !measureOpen && viewLayout === 'side' && 'is-active',
               )}
             >
               <Columns2 className="size-3" />
@@ -362,7 +376,41 @@ export function ComparisonPanel() {
             </span>
           </div>
         </div>
+        {surveyMode === 'ortho' && surveyOrthos ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setZonesOn((on) => !on)}
+              className={cn(
+                'layer-chip inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px]',
+                zonesOn && 'is-active',
+              )}
+            >
+              <Layers className="size-3.5" />
+              {zonesOn ? 'Zones on' : 'Zones off'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMeasureOpen((open) => !open)}
+              className={cn(
+                'layer-chip inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px]',
+                measureOpen && 'is-active',
+              )}
+            >
+              <Ruler className="size-3.5" />
+              {measureOpen ? 'Measuring ortho' : 'Measure distance & area'}
+            </button>
+          </div>
+        ) : null}
       </div>
+      {surveyMode === 'ortho' && surveyOrthos && zonesOn ? <PpmZoneStatusLegend /> : null}
+
+      {surveyMode === 'ortho' && surveyOrthos && !measureOpen ? (
+        <p className="text-[11px] leading-relaxed text-slate-500">
+          {zonesOn ? 'Zones use the same colour for the same structure status. Click a zone to see its name. ' : ''}
+          Measure distance & area opens this ortho so you can pick points for length in metres, or close a polygon for area. Middle mouse button pans.
+        </p>
+      ) : null}
 
       {changeCues.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
@@ -380,7 +428,16 @@ export function ComparisonPanel() {
         </div>
       )}
 
-      {surveyMode === 'ortho' && viewLayout === 'slider' && surveyOrthos ? (
+      {measureOpen && surveyMode === 'ortho' && surveyOrthos ? (
+        <OrthoMeasurePanel
+          projectId={project?.id}
+          thenSrc={thenOrthoSrc}
+          nowSrc={nowOrthoSrc}
+          thenLabel={labels.before}
+          nowLabel={labels.after}
+          zonesOn={zonesOn}
+        />
+      ) : surveyMode === 'ortho' && viewLayout === 'slider' && surveyOrthos ? (
         <OrthoStillSlider
           key={`ortho-slider:${thenOrthoSrc}:${nowOrthoSrc}`}
           thenSrc={thenOrthoSrc}
@@ -390,6 +447,8 @@ export function ComparisonPanel() {
           thenLabel={labels.before}
           nowLabel={labels.after}
           rangeLabel={`${thenMission?.label ?? 'Then'} → ${nowMission?.label ?? 'Now'}`}
+          projectId={project?.id}
+          zonesOn={zonesOn}
         />
       ) : surveyMode === 'ortho' && viewLayout === 'side' && surveyOrthos ? (
         <OrthoStillSideBySide
@@ -398,6 +457,8 @@ export function ComparisonPanel() {
           nowSrc={nowOrthoSrc}
           thenLabel={labels.before}
           nowLabel={labels.after}
+          projectId={project?.id}
+          zonesOn={zonesOn}
         />
       ) : useDemStills && viewLayout === 'slider' ? (
         <OrthoStillSlider

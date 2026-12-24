@@ -106,7 +106,10 @@ function FinalModelViewerInner({
         </div>
       )}
 
-      <div className={cn('model3d-frame', compact ? 'model3d-frame--compact' : 'model3d-frame--tall')}>
+      <div
+        data-viewer-surface=""
+        className={cn('model3d-frame', compact ? 'model3d-frame--compact' : 'model3d-frame--tall')}
+      >
         {loadFailed ? (
           <div className="flex h-full items-center justify-center p-6 text-center text-sm text-slate-600">
             Unable to load the 3D model right now. Please try again later.

@@ -46,7 +46,7 @@ export function KpiStrip() {
   const behind = behindZones.length
   const snapshotVillas = useMemo(() => {
     return excelVillas
-      .filter((v) => v.wing && !/overall\s*site/i.test(v.section))
+      .filter((v) => v.wing && !/overall\s*site/i.test(v.section) && (v.unitKind ?? 'villa') === 'villa')
       .map((v) => ({
         ...v,
         actualPct: excelSnapDate ? villaPctForExcelSnapshot(v, excelSnapDate) : v.actualPct,

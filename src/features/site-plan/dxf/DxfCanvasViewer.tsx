@@ -377,6 +377,7 @@ function DxfCanvasViewerInner({ src, className, reloadKey = 0 }: DxfCanvasViewer
 
       <div
         ref={containerRef}
+        data-viewer-surface=""
         className="relative min-h-[min(52vh,420px)] flex-1 overflow-hidden rounded-lg border border-slate-200 bg-white sm:min-h-[480px]"
         style={{
           overscrollBehavior: 'contain',

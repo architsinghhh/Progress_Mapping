@@ -88,7 +88,10 @@ function SkpModelViewerInner({ projectId, siteName, className }: SkpModelViewerP
         {active.notes ? ` · ${active.notes}` : ''} · first open converts in browser (may take a
         minute)
       </p>
-      <div className="model3d-frame model3d-frame--tall relative w-full overflow-hidden bg-[#f3f4f6]">
+      <div
+        data-viewer-surface=""
+        className="model3d-frame model3d-frame--tall relative w-full overflow-hidden bg-[#f3f4f6]"
+      >
         <SiteModelCanvas
           key={active.url}
           skpUrl={active.url}

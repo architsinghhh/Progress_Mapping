@@ -24,7 +24,7 @@ export const sageProject: Project = {
   builderId: 'bld_suryam',
   startDate: '2024-10-01',
   targetDate: '2027-12-31',
-  totalAreaAcres: 50,
+  totalAreaAcres: 56.25,
   description:
     'Villa township — Analysis workbook under Projects / Suryam Developers / The Sage by Repose.',
   overallProgress: 45,

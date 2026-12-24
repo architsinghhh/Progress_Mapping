@@ -3,6 +3,10 @@ import { cn } from '@/shared/lib/utils'
 import { captureOrthoTopView } from '@/features/comparison/OrthoTopView'
 import { footprintPath, type Point2 } from '@/features/site-plan/zoneFootprints'
 import {
+  editableRingVertices,
+  pointInRing,
+} from '@/features/site-plan/villaFootprints'
+import {
   ViewerInteractionGate,
   useViewerInteraction,
   useViewerReset,
@@ -37,13 +41,38 @@ type OrthoZoneMapProps = {
    */
   onMapTap?: (uv: Point2) => void
   pickMode?: boolean
+  /** Select, drag-move, and reshape saved outlines. */
+  moveMode?: boolean
+  selectedIds?: string[]
+  onSelectZone?: (id: string | null, additive: boolean) => void
+  onTranslateSelected?: (ids: string[], du: number, dv: number) => void
+  onTranslateEnd?: () => void
+  onVertexMove?: (id: string, index: number, uv: Point2) => void
+  onVertexEnd?: () => void
   interactive?: boolean
+  /** Mark-zones editor: zoom/pan stay on, no double-click unlock. */
+  skipGate?: boolean
   /**
    * `square` — square viewport (GLB nadir).
    * `contain` — fit ortho aspect inside the panel (survey).
    * `cover` — fill panel, may crop.
    */
   frame?: 'square' | 'contain' | 'cover'
+}
+
+function hitZoneLayer(zones: OrthoZoneLayer[], uv: Point2): OrthoZoneLayer | null {
+  const ready = zones.filter((z) => z.chunks.some((c) => c.length >= 3))
+  for (let i = ready.length - 1; i >= 0; i--) {
+    const z = ready[i]!
+    if (z.variant === 'parent') continue
+    if (z.chunks.some((c) => pointInRing(uv, c))) return z
+  }
+  for (let i = ready.length - 1; i >= 0; i--) {
+    const z = ready[i]!
+    if (z.variant !== 'parent') continue
+    if (z.chunks.some((c) => pointInRing(uv, c))) return z
+  }
+  return null
 }
 
 type ContentBox = { x: number; y: number; w: number; h: number }
@@ -97,6 +126,13 @@ function OrthoZoneMapInner({
   onMapClick,
   onMapTap,
   pickMode = false,
+  moveMode = false,
+  selectedIds = [],
+  onSelectZone,
+  onTranslateSelected,
+  onTranslateEnd,
+  onVertexMove,
+  onVertexEnd,
   interactive = true,
   frame = 'square',
 }: OrthoZoneMapProps) {
@@ -109,6 +145,29 @@ function OrthoZoneMapInner({
   interactiveRef.current = interactive
   const pickModeRef = useRef(pickMode)
   pickModeRef.current = pickMode
+  const moveModeRef = useRef(moveMode)
+  moveModeRef.current = moveMode
+  const selectedIdsRef = useRef(selectedIds)
+  selectedIdsRef.current = selectedIds
+  const zonesRef = useRef(zones)
+  zonesRef.current = zones
+  const onSelectZoneRef = useRef(onSelectZone)
+  onSelectZoneRef.current = onSelectZone
+  const onTranslateSelectedRef = useRef(onTranslateSelected)
+  onTranslateSelectedRef.current = onTranslateSelected
+  const onTranslateEndRef = useRef(onTranslateEnd)
+  onTranslateEndRef.current = onTranslateEnd
+  const onVertexMoveRef = useRef(onVertexMove)
+  onVertexMoveRef.current = onVertexMove
+  const onVertexEndRef = useRef(onVertexEnd)
+  onVertexEndRef.current = onVertexEnd
+  const dragKind = useRef<'none' | 'zone' | 'vertex' | 'pan'>('none')
+  const lastUv = useRef<Point2 | null>(null)
+  const lastPickTap = useRef(0)
+  const vertexIndex = useRef(-1)
+  const hitIdAtDown = useRef<string | null>(null)
+  const additiveAtDown = useRef(false)
+  const dragIds = useRef<string[]>([])
   const [src, setSrc] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -222,7 +281,7 @@ function OrthoZoneMapInner({
 
   useEffect(() => {
     const host = hostRef.current
-    if (!host || (!interactive && !pickMode)) return
+    if (!host || (!interactive && !pickMode && !moveMode)) return
     const onWheelNative = (e: WheelEvent) => {
       if (!allowInteractRef.current()) return
       e.preventDefault()
@@ -231,11 +290,11 @@ function OrthoZoneMapInner({
     }
     host.addEventListener('wheel', onWheelNative, { passive: false })
     return () => host.removeEventListener('wheel', onWheelNative)
-  }, [interactive, pickMode, zoomAtClient])
+  }, [interactive, pickMode, moveMode, zoomAtClient])
 
   const pinchActiveRef = useRef(false)
   usePinchZoom(hostRef, {
-    enabled: () => interactiveRef.current || pickModeRef.current,
+    enabled: () => interactiveRef.current || pickModeRef.current || moveModeRef.current,
     onPinchStart: () => {
       activateRef.current()
       pinchActiveRef.current = true
@@ -265,13 +324,99 @@ function OrthoZoneMapInner({
     ]
   }, [])
 
+  const clientToUvRaw = useCallback((clientX: number, clientY: number): Point2 | null => {
+    const svg = svgRef.current
+    if (!svg) return null
+    const ctm = svg.getScreenCTM()
+    if (!ctm) return null
+    const pt = svg.createSVGPoint()
+    pt.x = clientX
+    pt.y = clientY
+    const local = pt.matrixTransform(ctm.inverse())
+    return [local.x, local.y]
+  }, [])
+
+  const uvToScreen = useCallback((uv: Point2): { x: number; y: number } | null => {
+    const svg = svgRef.current
+    if (!svg) return null
+    const ctm = svg.getScreenCTM()
+    if (!ctm) return null
+    const pt = svg.createSVGPoint()
+    pt.x = uv[0]
+    pt.y = uv[1]
+    const screen = pt.matrixTransform(ctm)
+    return { x: screen.x, y: screen.y }
+  }, [])
+
+  const hitVertex = useCallback(
+    (clientX: number, clientY: number): { id: string; index: number } | null => {
+      const ids = selectedIdsRef.current
+      if (ids.length !== 1) return null
+      const id = ids[0]!
+      const zone = zonesRef.current.find((z) => z.id === id)
+      const ring = zone?.chunks.find((c) => c.length >= 3)
+      if (!ring) return null
+      const verts = editableRingVertices(ring)
+      let best: { id: string; index: number } | null = null
+      let bestD = 8
+      for (let i = 0; i < verts.length; i++) {
+        const screen = uvToScreen(verts[i]!)
+        if (!screen) continue
+        const d = Math.hypot(screen.x - clientX, screen.y - clientY)
+        if (d <= bestD) {
+          bestD = d
+          best = { id, index: i }
+        }
+      }
+      return best
+    },
+    [uvToScreen],
+  )
+
   const onPointerDown = (e: RE<HTMLDivElement>) => {
-    if (!interactive && !pickMode && !onMapTap) return
+    if (!interactive && !pickMode && !moveMode && !onMapTap) return
     if (pinchActiveRef.current) return
     dragging.current = true
     moved.current = false
     last.current = { x: e.clientX, y: e.clientY }
-    e.currentTarget.setPointerCapture(e.pointerId)
+    dragKind.current = 'none'
+    lastUv.current = null
+    vertexIndex.current = -1
+    hitIdAtDown.current = null
+    dragIds.current = []
+    additiveAtDown.current = e.shiftKey || e.metaKey || e.ctrlKey
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {
+      /* Synthetic / already-released pointers still need select + drag. */
+    }
+
+    if (!moveModeRef.current) return
+    const uv = clientToUvRaw(e.clientX, e.clientY)
+    lastUv.current = uv
+    const vertex = hitVertex(e.clientX, e.clientY)
+    if (vertex) {
+      dragKind.current = 'vertex'
+      vertexIndex.current = vertex.index
+      hitIdAtDown.current = vertex.id
+      return
+    }
+    const hit = uv ? hitZoneLayer(zonesRef.current, uv) : null
+    hitIdAtDown.current = hit?.id ?? null
+    if (hit) {
+      dragKind.current = 'zone'
+      const current = selectedIdsRef.current
+      if (additiveAtDown.current) {
+        dragIds.current = current.includes(hit.id) ? current : [...current, hit.id]
+      } else if (current.includes(hit.id)) {
+        dragIds.current = current
+      } else {
+        dragIds.current = [hit.id]
+        onSelectZoneRef.current?.(hit.id, false)
+      }
+      return
+    }
+    dragKind.current = 'pan'
   }
 
   const onPointerMove = (e: RE<HTMLDivElement>) => {
@@ -280,7 +425,29 @@ function OrthoZoneMapInner({
     const dy = e.clientY - last.current.y
     if (Math.abs(dx) + Math.abs(dy) > 4) moved.current = true
     if (!moved.current) return
-    if (!interactive && !pickMode) return
+
+    if (moveModeRef.current) {
+      const uv = clientToUvRaw(e.clientX, e.clientY)
+      if (!uv) return
+      if (dragKind.current === 'vertex') {
+        const id = hitIdAtDown.current
+        if (id) onVertexMoveRef.current?.(id, vertexIndex.current, uv)
+        return
+      }
+      if (dragKind.current === 'zone') {
+        const prev = lastUv.current
+        lastUv.current = uv
+        if (!prev) return
+        const du = uv[0] - prev[0]
+        const dv = uv[1] - prev[1]
+        if ((du !== 0 || dv !== 0) && dragIds.current.length) {
+          onTranslateSelectedRef.current?.(dragIds.current, du, dv)
+        }
+        return
+      }
+    }
+
+    if (!interactive && !pickMode && !moveMode) return
     // Pan only when armed — idle drag still ends as tap for pick/select.
     if (!viewerActive) return
     last.current = { x: e.clientX, y: e.clientY }
@@ -295,11 +462,40 @@ function OrthoZoneMapInner({
     } catch {
       /* ignore */
     }
+
+    if (moveModeRef.current) {
+      const kind = dragKind.current
+      const hitId = hitIdAtDown.current
+      const additive = additiveAtDown.current
+      dragKind.current = 'none'
+      lastUv.current = null
+      if (kind === 'vertex') {
+        if (moved.current) onVertexEndRef.current?.()
+        return
+      }
+      if (kind === 'zone') {
+        if (moved.current) onTranslateEndRef.current?.()
+        else if (hitId) onSelectZoneRef.current?.(hitId, additive)
+        return
+      }
+      if (!moved.current) onSelectZoneRef.current?.(null, false)
+      return
+    }
+
     if (moved.current) return
     const uv = clientToUv(e.clientX, e.clientY)
     if (!uv) return
-    if (pickMode && onMapClick) onMapClick(uv)
-    else if (onMapTap) onMapTap(uv)
+    if (pickMode && onMapClick) {
+      const now = Date.now()
+      if (now - lastPickTap.current < 320) {
+        lastPickTap.current = 0
+        return
+      }
+      lastPickTap.current = now
+      onMapClick(uv)
+      return
+    }
+    if (onMapTap) onMapTap(uv)
   }
 
   const resetView = useCallback(() => {
@@ -310,7 +506,7 @@ function OrthoZoneMapInner({
 
   useViewerReset(resetView)
 
-  const canInteract = interactive || pickMode || Boolean(onMapTap)
+  const canInteract = interactive || pickMode || moveMode || Boolean(onMapTap)
 
   return (
     <div
@@ -328,13 +524,15 @@ function OrthoZoneMapInner({
           'relative h-full w-full select-none',
           canInteract && viewerActive && 'touch-none',
           !canInteract && 'pointer-events-none',
-          pickMode
-            ? 'cursor-crosshair'
-            : interactive
-              ? viewerActive
-                ? 'cursor-grab active:cursor-grabbing'
-                : 'cursor-default'
-              : 'cursor-default',
+          moveMode
+            ? 'cursor-move'
+            : pickMode
+              ? 'cursor-crosshair'
+              : interactive
+                ? viewerActive
+                  ? 'cursor-grab active:cursor-grabbing'
+                  : 'cursor-default'
+                : 'cursor-default',
         )}
         style={{ touchAction: canInteract ? (viewerActive ? 'none' : 'pan-y') : undefined }}
         onPointerDown={canInteract ? onPointerDown : undefined}
@@ -386,7 +584,7 @@ function OrthoZoneMapInner({
                 z.chunks.map((chunk, i) => {
                   if (chunk.length < 3) return null
                   const d = footprintPath(chunk)
-                  const active = Boolean(z.active)
+                  const active = Boolean(z.active) || selectedIds.includes(z.id)
                   const parent = z.variant === 'parent'
                   // Stroke widths in screen px (non-scaling) — stay crisp at any zoom
                   const halo = parent ? (active ? 9 : 4) : active ? 7 : 3
@@ -465,6 +663,26 @@ function OrthoZoneMapInner({
                 />
               </g>
             ) : null}
+            {moveMode && selectedIds.length === 1
+              ? (() => {
+                  const zone = zones.find((z) => z.id === selectedIds[0])
+                  const ring = zone?.chunks.find((c) => c.length >= 3)
+                  if (!ring) return null
+                  return editableRingVertices(ring).map(([x, y], i) => (
+                    <circle
+                      key={`vtx-${zone?.id}-${i}`}
+                      cx={x}
+                      cy={y}
+                      r={4.5}
+                      fill="#f8fafc"
+                      stroke="#0ea5e9"
+                      strokeWidth={1.75}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  ))
+                })()
+              : null}
+
             {draftPoints?.map(([x, y], i) => {
               const last = i === draftPoints.length - 1
               return (
@@ -509,20 +727,22 @@ function OrthoZoneMapInner({
                   className={cn(
                     'block max-w-[160px] truncate rounded border px-1.5 py-0.5 text-center font-bold tracking-wide text-white shadow-sm',
                     parent ? 'text-[10px] sm:text-[11px]' : 'text-[9px] sm:text-[10px]',
-                    z.active && 'ring-2 ring-sky-400 ring-offset-1 ring-offset-transparent',
+                    (z.active || selectedIds.includes(z.id)) &&
+                      'ring-2 ring-sky-400 ring-offset-1 ring-offset-transparent',
                   )}
                   style={{
-                    background: z.active ? z.color : 'rgba(15,23,42,0.82)',
-                    borderColor: z.active ? '#fff' : z.color,
+                    background:
+                      z.active || selectedIds.includes(z.id) ? z.color : 'rgba(15,23,42,0.82)',
+                    borderColor: z.active || selectedIds.includes(z.id) ? '#fff' : z.color,
                     boxShadow: z.active
                       ? `0 0 0 2px rgba(255,255,255,0.95), 0 4px 14px rgba(15,23,42,0.45)`
                       : `0 0 0 1px rgba(255,255,255,0.35), 0 1px 2px rgba(0,0,0,0.35)`,
                     textShadow: '0 1px 0 rgba(0,0,0,0.45)',
-                    transform: z.active ? 'scale(1.08)' : undefined,
+                    transform: z.active || selectedIds.includes(z.id) ? 'scale(1.08)' : undefined,
                   }}
                   title={z.label}
                 >
-                  {z.active ? `● ${z.label}` : z.label}
+                  {z.active || selectedIds.includes(z.id) ? `● ${z.label}` : z.label}
                 </span>
               </div>
             )
@@ -548,7 +768,7 @@ function OrthoZoneMapInner({
         </div>
       ) : null}
 
-      {!loading && src && (interactive || pickMode) ? (
+      {!loading && src && (interactive || pickMode || moveMode) ? (
         <div className="pointer-events-none absolute bottom-2 right-2 z-30 flex flex-wrap items-center justify-end gap-1">
           {viewerActive ? (
             <>
@@ -597,7 +817,11 @@ function OrthoZoneMapInner({
             Reset
           </button>
           <span className="rounded bg-white/85 px-1.5 py-1 text-[10px] text-slate-500 sm:py-0.5 sm:text-[9px]">
-            {viewerActive ? 'Pinch to zoom · drag to pan' : 'Pinch to zoom'}
+            {moveMode
+              ? 'Tap select · Shift add · drag move'
+              : viewerActive
+                ? 'Pinch to zoom · drag to pan'
+                : 'Pinch to zoom'}
           </span>
         </div>
       ) : null}
@@ -606,7 +830,9 @@ function OrthoZoneMapInner({
 }
 
 export function OrthoZoneMap(props: OrthoZoneMapProps) {
-  const needsGate = props.interactive !== false || Boolean(props.pickMode)
+  const needsGate =
+    !props.skipGate &&
+    (props.interactive !== false || Boolean(props.pickMode) || Boolean(props.moveMode))
   if (!needsGate) return <OrthoZoneMapInner {...props} />
   return (
     <ViewerInteractionGate label="zone map" className={cn('h-full min-h-0', props.className)}>

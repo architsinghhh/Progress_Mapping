@@ -10,11 +10,12 @@ import {
 export function buildInsightsFromExcel(zones: Zone[], villas: ParsedVillaRow[]): Insight[] {
   const insights: Insight[] = []
   const behindZones = zones.filter((z) => z.scheduleStatus === 'behind')
-  const behindVillas = villas
+  const villaUnits = villas.filter((v) => (v.unitKind ?? 'villa') === 'villa')
+  const behindVillas = villaUnits
     .filter((v) => isVillaBehindSchedule(v))
     .slice()
     .sort((a, b) => a.actualPct - b.actualPct)
-  const delayedVillas = villas
+  const delayedVillas = villaUnits
     .filter((v) => isVillaDelayed(v))
     .slice()
     .sort((a, b) => a.actualPct - b.actualPct)
@@ -61,10 +62,10 @@ export function buildInsightsFromExcel(zones: Zone[], villas: ParsedVillaRow[]):
     })
   }
 
-  const notStarted = villas.filter(
+  const notStarted = villaUnits.filter(
     (v) => /not\s*started/i.test(v.status) || v.actualPct <= 0,
   ).length
-  if (notStarted > 0 && notStarted < villas.length) {
+  if (notStarted > 0 && notStarted < villaUnits.length) {
     insights.push({
       id: 'xl_not_started',
       severity: 'info',
@@ -75,7 +76,7 @@ export function buildInsightsFromExcel(zones: Zone[], villas: ParsedVillaRow[]):
     })
   }
 
-  const completed = villas.filter((v) => isVillaCompleted(v)).length
+  const completed = villaUnits.filter((v) => isVillaCompleted(v)).length
   if (completed > 0) {
     insights.push({
       id: 'xl_completed',

@@ -128,7 +128,12 @@ interface AppState {
   setWorkRemark: (key: string, text: string) => void
 }
 
-function applyExcelZonesToProject(project: Project, zones: Zone[], asOf?: string): Project {
+function applyExcelZonesToProject(
+  project: Project,
+  zones: Zone[],
+  asOf?: string,
+  siteAreaAcres?: number,
+): Project {
   const avg = zones.length
     ? Math.round(zones.reduce((s, z) => s + z.overallProgress, 0) / zones.length)
     : project.overallProgress
@@ -141,6 +146,7 @@ function applyExcelZonesToProject(project: Project, zones: Zone[], asOf?: string
     lastSurveyDate: asOf ?? project.lastSurveyDate,
     headline: `${zones.length} zones from Excel`,
     remark: asOf ? `Workbook as of ${asOf}` : 'Zones loaded from Excel',
+    totalAreaAcres: siteAreaAcres ?? project.totalAreaAcres,
   }
 }
 
@@ -148,7 +154,12 @@ function applyParsedExcel(project: Project, parsed: SiteWorkbookParseResult) {
   const loadedAt = new Date().toISOString()
   const excelAsOf = parsed.asOf?.trim() || null
   const excelBaselineAsOf = parsed.baselineAsOf?.trim() || null
-  const projectNext = applyExcelZonesToProject(project, parsed.zones, parsed.asOf)
+  const projectNext = applyExcelZonesToProject(
+    project,
+    parsed.zones,
+    parsed.asOf,
+    parsed.siteAreaAcres,
+  )
   const missions = enrichMissionsWithOrthos(
     buildStatusSnapshotMissions({
       baselineAsOf: parsed.baselineAsOf,

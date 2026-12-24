@@ -164,6 +164,7 @@ function LocalGlbViewerInner({ projectId, siteName, className }: LocalGlbViewerP
       </div>
 
       <div
+        data-viewer-surface=""
         className={cn(
           'relative min-h-0 w-full flex-1 overflow-hidden bg-[#f3f4f6]',
           !fullscreen && 'model3d-frame model3d-frame--tall m-3 !flex-none',

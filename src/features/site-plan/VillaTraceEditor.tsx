@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { X, Undo2, Trash2, Save, Square, Pentagon } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { X, Undo2, Trash2, Save, Square, Pentagon, Move } from 'lucide-react'
 import { OrthoZoneMap, type OrthoZoneLayer } from '@/features/site-plan/OrthoZoneMap'
 import { SitePlan3DZoneView } from '@/features/site-plan/SitePlan3DZoneView'
 import { useAppStore } from '@/store/appStore'
@@ -15,6 +15,8 @@ import {
   polygonCentroid,
   publishVillaFootprints,
   saveVillaFootprintsLocal,
+  setFootprintVertex,
+  translateFootprint,
   upsertVillaFootprint,
   villaRowKey,
   type FootprintKind,
@@ -29,6 +31,7 @@ import {
   modelFootprintKind,
   publishModelFootprints,
   saveModelFootprintsLocal,
+  translateModelFootprint,
   upsertModelFootprint,
   xzCentroid,
   type ModelFootprint,
@@ -36,10 +39,25 @@ import {
 } from '@/features/site-plan/modelFootprints'
 
 type DrawMode = 'box' | 'poly'
-type ListMode = 'parent' | 'villa'
+type EditTool = 'draw' | 'move'
+type ListMode = 'parent' | 'villa' | 'all'
 type TraceView = '2d' | '3d'
 
 const CLOSE_RING_EPS = 36
+const UNDO_LIMIT = 60
+
+type EditorSnapshot = {
+  footprints: VillaFootprint[]
+  modelZones: ModelFootprint[]
+}
+
+function cloneSnapshot(snap: EditorSnapshot): EditorSnapshot {
+  return JSON.parse(JSON.stringify(snap)) as EditorSnapshot
+}
+
+function snapshotKey(snap: EditorSnapshot): string {
+  return JSON.stringify(snap)
+}
 
 type VillaTraceEditorProps = {
   open: boolean
@@ -68,17 +86,34 @@ export function VillaTraceEditor({
   const excelVillas = useAppStore((s) => s.excelVillas)
   const [footprints, setFootprints] = useState<VillaFootprint[]>([])
   const [modelZones, setModelZones] = useState<ModelFootprint[]>([])
-  const [listMode, setListMode] = useState<ListMode>('parent')
+  const [listMode, setListMode] = useState<ListMode>('all')
   const [activeId, setActiveId] = useState<string>('')
-  const [activeKind, setActiveKind] = useState<FootprintKind>('parent')
+  const [activeKind, setActiveKind] = useState<FootprintKind>('villa')
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [draft, setDraft] = useState<Point2[]>([])
   const [mode, setMode] = useState<DrawMode>('poly')
+  const [tool, setTool] = useState<EditTool>('move')
   const [filter, setFilter] = useState('')
   const [status, setStatus] = useState<string | null>(null)
   const [sectionFilter, setSectionFilter] = useState<string>('all')
   const [traceView, setTraceView] = useState<TraceView>('2d')
+  const [closePrompt, setClosePrompt] = useState(false)
   const canMark3d = Boolean(modelUrl)
   const is3d = traceView === '3d' && canMark3d
+  const moveTool = tool === 'move'
+  const footprintsRef = useRef(footprints)
+  footprintsRef.current = footprints
+  const modelZonesRef = useRef(modelZones)
+  modelZonesRef.current = modelZones
+  const selectedIdsRef = useRef(selectedIds)
+  selectedIdsRef.current = selectedIds
+  const draftRef = useRef(draft)
+  draftRef.current = draft
+  const historyRef = useRef<EditorSnapshot[]>([])
+  const baselineRef = useRef<EditorSnapshot>({ footprints: [], modelZones: [] })
+  const gestureRef = useRef(false)
+  const is3dRef = useRef(is3d)
+  is3dRef.current = is3d
 
   useEffect(() => {
     if (!open || !projectId) return
@@ -88,30 +123,31 @@ export function VillaTraceEditor({
         if (!alive) return
         setFootprints(orthoFile.villas)
         setModelZones(modelFile.zones)
-        const firstParent = zones[0]?.id
-        const firstVilla = excelVillas[0] ? villaRowKey(excelVillas[0]) : ''
-        if (firstParent) {
-          setListMode('parent')
-          setActiveKind('parent')
-          setActiveId(firstParent)
-        } else if (firstVilla) {
-          setListMode('villa')
-          setActiveKind('villa')
-          setActiveId(firstVilla)
-        }
+        baselineRef.current = cloneSnapshot({
+          footprints: orthoFile.villas,
+          modelZones: modelFile.zones,
+        })
+        historyRef.current = []
+        gestureRef.current = false
+        setClosePrompt(false)
+        setListMode('all')
+        setTool('move')
+        setActiveKind('villa')
+        setActiveId('')
+        setSelectedIds([])
         setDraft([])
         setTraceView('2d')
         const op = orthoFile.villas.filter((f) => footprintKind(f) === 'parent').length
         const mp = modelFile.zones.filter((f) => modelFootprintKind(f) === 'parent').length
         setStatus(
-          `2D ortho: ${orthoFile.villas.length} outline(s) · 3D model: ${modelFile.zones.length} outline(s) (${op}/${mp} parents) — stores are separate`,
+          `Move: tap a zone, Shift-tap to multi-select, drag to move. Drag white corners to reshape. Save writes JSON. 2D ${orthoFile.villas.length} · 3D ${modelFile.zones.length} (${op}/${mp} parents)`,
         )
       },
     )
     return () => {
       alive = false
     }
-  }, [open, projectId, excelVillas, zones])
+  }, [open, projectId])
 
   useEffect(() => {
     if (!canMark3d && traceView === '3d') setTraceView('2d')
@@ -148,6 +184,18 @@ export function VillaTraceEditor({
   }, [zones, filter])
 
   const activeList = is3d ? modelZones : footprints
+  const outlineList = useMemo(() => {
+    const q = filter.trim().toLowerCase()
+    return activeList.filter((f) => {
+      if (!q) return true
+      return (
+        f.id.toLowerCase().includes(q) ||
+        (f.label ?? '').toLowerCase().includes(q) ||
+        (f.section ?? '').toLowerCase().includes(q)
+      )
+    })
+  }, [activeList, filter])
+
   const marked = useMemo(() => new Set(activeList.map((f) => f.id)), [activeList])
   const parentMarked = useMemo(
     () =>
@@ -166,6 +214,7 @@ export function VillaTraceEditor({
   const activeFp = activeList.find((f) => f.id === activeId)
   const activeVilla = excelVillas.find((v) => villaRowKey(v) === activeId)
   const activeParent = zones.find((z) => z.id === activeId)
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
 
   const overlayZones: OrthoZoneLayer[] = useMemo(() => {
     let villaIdx = 0
@@ -180,13 +229,13 @@ export function VillaTraceEditor({
         id: f.id,
         color,
         chunks: f.ring.length >= 3 ? [f.ring] : [],
-        active: f.id === activeId,
+        active: f.id === activeId || selectedSet.has(f.id),
         label: f.label ?? f.id,
         labelAt: f.labelAt ?? polygonCentroid(f.ring),
         variant: kind,
       }
     })
-  }, [footprints, activeId])
+  }, [footprints, activeId, selectedSet])
 
   const worldOverlayZones: ModelZoneLayer[] = useMemo(() => {
     let villaIdx = 0
@@ -201,19 +250,126 @@ export function VillaTraceEditor({
         id: f.id,
         color,
         ring: f.ring,
-        active: f.id === activeId,
+        active: f.id === activeId || selectedSet.has(f.id),
         label: f.label ?? f.id,
         labelAt: f.labelAt ?? xzCentroid(f.ring),
         variant: kind,
       }
     })
-  }, [modelZones, activeId])
+  }, [modelZones, activeId, selectedSet])
 
-  const selectParent = (zoneId: string) => {
+  const persist2d = (next: VillaFootprint[]) => {
+    if (!projectId) return
+    saveVillaFootprintsLocal(projectId, next, orthoRef)
+  }
+
+  const persist3d = (next: ModelFootprint[]) => {
+    if (!projectId) return
+    saveModelFootprintsLocal(projectId, next, modelRef)
+  }
+
+  const currentSnapshot = (): EditorSnapshot => ({
+    footprints: footprintsRef.current,
+    modelZones: modelZonesRef.current,
+  })
+
+  const pushHistory = () => {
+    historyRef.current.push(cloneSnapshot(currentSnapshot()))
+    if (historyRef.current.length > UNDO_LIMIT) historyRef.current.shift()
+  }
+
+  const beginGesture = () => {
+    if (gestureRef.current) return
+    pushHistory()
+    gestureRef.current = true
+  }
+
+  const hasUnsavedChanges = () =>
+    draftRef.current.length > 0 ||
+    snapshotKey(currentSnapshot()) !== snapshotKey(baselineRef.current)
+
+  const applySnapshot = (snap: EditorSnapshot) => {
+    const next = cloneSnapshot(snap)
+    footprintsRef.current = next.footprints
+    modelZonesRef.current = next.modelZones
+    setFootprints(next.footprints)
+    setModelZones(next.modelZones)
+    persist2d(next.footprints)
+    persist3d(next.modelZones)
+  }
+
+  const undoLast = () => {
+    if (draftRef.current.length) {
+      setDraft((pts) => pts.slice(0, -1))
+      setStatus('Undid last point')
+      return
+    }
+    const prev = historyRef.current.pop()
+    if (!prev) {
+      setStatus('Nothing to undo')
+      return
+    }
+    gestureRef.current = false
+    applySnapshot(prev)
+    setSelectedIds([])
+    setActiveId('')
+    setStatus('Undid last zone change · Ctrl+Z')
+  }
+
+  const requestClose = () => {
+    if (!hasUnsavedChanges()) {
+      onClose()
+      return
+    }
+    setClosePrompt(true)
+  }
+
+  const discardAndClose = () => {
+    applySnapshot(baselineRef.current)
+    historyRef.current = []
+    gestureRef.current = false
+    setDraft([])
+    setClosePrompt(false)
+    onClose()
+  }
+
+  const applySelection = (id: string | null, additive: boolean) => {
+    if (!id) {
+      if (!additive) {
+        setSelectedIds([])
+        setActiveId('')
+      }
+      return
+    }
+    const fp = activeList.find((f) => f.id === id)
+    setActiveId(id)
+    if (fp) {
+      const kind = is3d
+        ? modelFootprintKind(fp as ModelFootprint)
+        : footprintKind(fp as VillaFootprint)
+      setActiveKind(kind)
+    }
+    setSelectedIds((prev) => {
+      if (!additive) return [id]
+      return prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    })
+    setStatus(
+      additive
+        ? `${id} · Shift-select more, then drag to move the group`
+        : `${id} selected · drag to move · drag a corner to reshape · Delete removes it`,
+    )
+  }
+
+  const selectParent = (zoneId: string, additive = false) => {
     setListMode('parent')
     setActiveKind('parent')
     setActiveId(zoneId)
     setDraft([])
+    if (moveTool) {
+      applySelection(zoneId, additive)
+      return
+    }
+    setSelectedIds([zoneId])
     const z = zones.find((x) => x.id === zoneId)
     setStatus(
       marked.has(zoneId)
@@ -222,16 +378,33 @@ export function VillaTraceEditor({
     )
   }
 
-  const selectVilla = (villaId: string) => {
+  const selectVilla = (villaId: string, additive = false) => {
     setListMode('villa')
     setActiveKind('villa')
     setActiveId(villaId)
     setDraft([])
+    if (moveTool) {
+      applySelection(villaId, additive)
+      return
+    }
+    setSelectedIds([villaId])
     setStatus(
       marked.has(villaId)
         ? `${villaId} already marked on ${is3d ? '3D' : '2D'} — redraw to replace`
         : `${villaId}: ${mode === 'box' ? 'click two opposite corners' : 'click corners'} on ${is3d ? '3D' : '2D'}`,
     )
+  }
+
+  const selectOutline = (id: string, additive = false) => {
+    const fp = activeList.find((f) => f.id === id)
+    if (fp) {
+      setActiveKind(
+        is3d ? modelFootprintKind(fp as ModelFootprint) : footprintKind(fp as VillaFootprint),
+      )
+    }
+    setActiveId(id)
+    setDraft([])
+    applySelection(id, additive)
   }
 
   const commitOrthoRing = (ring: Point2[]) => {
@@ -260,8 +433,11 @@ export function VillaTraceEditor({
       ring,
       labelAt: polygonCentroid(ring),
     }
+    pushHistory()
     const next = upsertVillaFootprint(projectId, feature, footprints, orthoRef)
     setFootprints(next)
+    footprintsRef.current = next
+    setSelectedIds([activeId])
     setDraft([])
     setStatus(`2D saved ${feature.label ?? activeId} · Save downloads villa-footprints.json`)
   }
@@ -292,8 +468,11 @@ export function VillaTraceEditor({
       ring,
       labelAt: xzCentroid(ring),
     }
+    pushHistory()
     const next = upsertModelFootprint(projectId, feature, modelZones, modelRef)
     setModelZones(next)
+    modelZonesRef.current = next
+    setSelectedIds([activeId])
     setDraft([])
     setStatus(`3D saved ${feature.label ?? activeId} · Save downloads model-footprints.json`)
   }
@@ -363,10 +542,104 @@ export function VillaTraceEditor({
     )
   }
 
+  const translateSelected2d = (ids: string[], du: number, dv: number) => {
+    beginGesture()
+    const set = new Set(ids)
+    const next = footprintsRef.current.map((f) => (set.has(f.id) ? translateFootprint(f, du, dv) : f))
+    footprintsRef.current = next
+    setFootprints(next)
+  }
+
+  const translateSelected3d = (ids: string[], dx: number, dz: number) => {
+    beginGesture()
+    const set = new Set(ids)
+    const next = modelZonesRef.current.map((f) =>
+      set.has(f.id) ? translateModelFootprint(f, dx, dz) : f,
+    )
+    modelZonesRef.current = next
+    setModelZones(next)
+  }
+
+  const finishMove = () => {
+    gestureRef.current = false
+    if (is3d) persist3d(modelZonesRef.current)
+    else persist2d(footprintsRef.current)
+    const n = selectedIdsRef.current.length
+    setStatus(
+      n > 1
+        ? `Moved ${n} zones · Save writes ${is3d ? 'model-footprints.json' : 'villa-footprints.json'}`
+        : `Moved ${selectedIdsRef.current[0] ?? 'zone'} · Save writes JSON`,
+    )
+  }
+
+  const moveVertex2d = (id: string, index: number, uv: Point2) => {
+    beginGesture()
+    const next = footprintsRef.current.map((f) => (f.id === id ? setFootprintVertex(f, index, uv) : f))
+    footprintsRef.current = next
+    setFootprints(next)
+  }
+
+  const deleteSelected = () => {
+    if (!projectId) return
+    const ids = selectedIds.length ? selectedIds : activeId ? [activeId] : []
+    if (!ids.length) {
+      setStatus('Select a zone to delete')
+      return
+    }
+    const drop = new Set(ids)
+    pushHistory()
+    if (is3d) {
+      const next = modelZones.filter((f) => !drop.has(f.id))
+      persist3d(next)
+      setModelZones(next)
+      modelZonesRef.current = next
+    } else {
+      const next = footprints.filter((f) => !drop.has(f.id))
+      persist2d(next)
+      setFootprints(next)
+      footprintsRef.current = next
+    }
+    setSelectedIds([])
+    setActiveId('')
+    setDraft([])
+    setStatus(`Deleted ${ids.length} outline${ids.length === 1 ? '' : 's'} · Save writes JSON`)
+  }
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault()
+        undoLast()
+        return
+      }
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault()
+        deleteSelected()
+      }
+      if (e.key === 'Escape') {
+        if (closePrompt) {
+          setClosePrompt(false)
+          return
+        }
+        setSelectedIds([])
+        setDraft([])
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, selectedIds, activeId, footprints, modelZones, is3d, projectId, orthoRef, modelRef, closePrompt])
+
   const save = () => {
     if (!projectId) return
     if (is3d) {
       const file = saveModelFootprintsLocal(projectId, modelZones, modelRef)
+      baselineRef.current = cloneSnapshot({
+        footprints: baselineRef.current.footprints,
+        modelZones,
+      })
       downloadModelFootprintsJson(file)
       void publishModelFootprints(file).then((ok) => {
         setStatus(
@@ -375,9 +648,13 @@ export function VillaTraceEditor({
             : 'Downloaded model-footprints.json — put it in public/.../zones/ (dev publish API offline)',
         )
       })
-      return
+      return file
     }
     const file = saveVillaFootprintsLocal(projectId, footprints, orthoRef)
+    baselineRef.current = cloneSnapshot({
+      footprints,
+      modelZones: baselineRef.current.modelZones,
+    })
     downloadVillaFootprintsJson(file)
     void publishVillaFootprints(file).then((ok) => {
       setStatus(
@@ -386,6 +663,13 @@ export function VillaTraceEditor({
           : 'Downloaded villa-footprints.json — put it in public/.../zones/ (dev publish API offline)',
       )
     })
+    return file
+  }
+
+  const saveAndClose = () => {
+    save()
+    setClosePrompt(false)
+    onClose()
   }
 
   if (!open) return null
@@ -396,7 +680,7 @@ export function VillaTraceEditor({
         <div className="min-w-0">
           <p className="font-display text-sm font-bold">Mark zones & villas</p>
           <p className="text-[10px] text-white/55">
-            2D and 3D are separate files · Save only writes the active view
+            Move, reshape, or delete outlines · Save writes the active JSON
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -415,7 +699,7 @@ export function VillaTraceEditor({
                 onClick={() => {
                   setTraceView('2d')
                   setDraft([])
-                  setStatus('2D ortho marking · villa-footprints.json')
+                  setStatus('2D ortho · villa-footprints.json')
                 }}
               >
                 2D ortho
@@ -429,22 +713,66 @@ export function VillaTraceEditor({
                 onClick={() => {
                   setTraceView('3d')
                   setDraft([])
-                  setStatus('3D model marking · taps stay on the mesh · model-footprints.json')
+                  setStatus('3D model · model-footprints.json')
                 }}
               >
                 3D model
               </button>
             </div>
           ) : null}
-          <button type="button" className="rounded-lg bg-white/10 p-2 hover:bg-white/20" onClick={onClose}>
+          <button type="button" className="rounded-lg bg-white/10 p-2 hover:bg-white/20" onClick={requestClose}>
             <X className="size-4" />
           </button>
         </div>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 lg:flex-row">
-        <aside className="flex w-full shrink-0 flex-col gap-2 overflow-hidden lg:w-72">
+        <aside className="flex h-[46%] min-h-[220px] w-full shrink-0 flex-col gap-2 overflow-hidden lg:h-auto lg:min-h-0 lg:w-72">
           <div className="flex gap-1">
+            <button
+              type="button"
+              className={cn(
+                'inline-flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-2 text-[11px] font-bold',
+                moveTool ? 'bg-emerald-500 text-slate-950' : 'bg-white/10 hover:bg-white/15',
+              )}
+              onClick={() => {
+                setTool('move')
+                setDraft([])
+                setStatus('Move: tap a zone, Shift-tap to multi-select, drag to move')
+              }}
+            >
+              <Move className="size-3.5" /> Move
+            </button>
+            <button
+              type="button"
+              className={cn(
+                'inline-flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-2 text-[11px] font-bold',
+                !moveTool ? 'bg-white text-slate-900' : 'bg-white/10 hover:bg-white/15',
+              )}
+              onClick={() => {
+                setTool('draw')
+                setDraft([])
+                setStatus('Draw: pick a list item, then click corners on the map')
+              }}
+            >
+              Draw
+            </button>
+          </div>
+
+          <div className="flex gap-1">
+            <button
+              type="button"
+              className={cn(
+                'inline-flex flex-1 items-center justify-center rounded-lg px-2 py-2 text-[11px] font-bold',
+                listMode === 'all' ? 'bg-emerald-500/80 text-slate-950' : 'bg-white/10 hover:bg-white/15',
+              )}
+              onClick={() => {
+                setListMode('all')
+                setDraft([])
+              }}
+            >
+              All outlines
+            </button>
             <button
               type="button"
               className={cn(
@@ -455,7 +783,6 @@ export function VillaTraceEditor({
                 setListMode('parent')
                 setActiveKind('parent')
                 setDraft([])
-                if (zones[0]) selectParent(zones[0].id)
               }}
             >
               Parent zones
@@ -470,47 +797,57 @@ export function VillaTraceEditor({
                 setListMode('villa')
                 setActiveKind('villa')
                 setDraft([])
-                const id = excelVillas[0] ? villaRowKey(excelVillas[0]) : ''
-                if (id) selectVilla(id)
               }}
             >
               Villas
             </button>
           </div>
 
-          <div className="flex gap-1">
-            <button
-              type="button"
-              className={cn(
-                'inline-flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold',
-                mode === 'box' ? 'bg-white/20' : 'bg-white/5 hover:bg-white/10',
-              )}
-              onClick={() => {
-                setMode('box')
-                setDraft([])
-              }}
-            >
-              <Square className="size-3.5" /> Box
-            </button>
-            <button
-              type="button"
-              className={cn(
-                'inline-flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold',
-                mode === 'poly' ? 'bg-white/20' : 'bg-white/5 hover:bg-white/10',
-              )}
-              onClick={() => {
-                setMode('poly')
-                setDraft([])
-              }}
-            >
-              <Pentagon className="size-3.5" /> Polygon
-            </button>
-          </div>
+          {!moveTool ? (
+            <div className="flex gap-1">
+              <button
+                type="button"
+                className={cn(
+                  'inline-flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold',
+                  mode === 'box' ? 'bg-white/20' : 'bg-white/5 hover:bg-white/10',
+                )}
+                onClick={() => {
+                  setMode('box')
+                  setDraft([])
+                }}
+              >
+                <Square className="size-3.5" /> Box
+              </button>
+              <button
+                type="button"
+                className={cn(
+                  'inline-flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1.5 text-[11px] font-semibold',
+                  mode === 'poly' ? 'bg-white/20' : 'bg-white/5 hover:bg-white/10',
+                )}
+                onClick={() => {
+                  setMode('poly')
+                  setDraft([])
+                }}
+              >
+                <Pentagon className="size-3.5" /> Polygon
+              </button>
+            </div>
+          ) : (
+            <p className="hidden text-[10px] leading-snug text-white/50 lg:block">
+              Tap a zone · Shift-tap to add · drag to move the selection · drag corners to reshape
+            </p>
+          )}
 
           <input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder={listMode === 'parent' ? 'Search zone…' : 'Search villa (N10…)'}
+            placeholder={
+              listMode === 'all'
+                ? 'Search outline (N10, Club House…)'
+                : listMode === 'parent'
+                  ? 'Search zone…'
+                  : 'Search villa (N10…)'
+            }
             className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs text-white placeholder:text-white/35"
           />
 
@@ -533,76 +870,109 @@ export function VillaTraceEditor({
           ) : null}
 
           <p className="text-[10px] font-bold tracking-wide text-white/40 uppercase">
-            {listMode === 'parent'
-              ? `Parents · ${parentMarked}/${zones.length} marked`
-              : `Villas · ${villaMarked}/${excelVillas.length} marked`}
+            {listMode === 'all'
+              ? `Outlines · ${outlineList.length}/${activeList.length} · ${selectedIds.length} selected`
+              : listMode === 'parent'
+                ? `Parents · ${parentMarked}/${zones.length} marked`
+                : `Villas · ${villaMarked}/${excelVillas.length} marked`}
           </p>
 
-          <div className="scrollbar-thin min-h-0 flex-1 space-y-1 overflow-auto pr-0.5">
-            {listMode === 'parent'
-              ? parentList.map((z) => {
-                  const isMarked = marked.has(z.id)
-                  const active = z.id === activeId && activeKind === 'parent'
+          <div className="scrollbar-thin min-h-[88px] flex-1 space-y-1 overflow-auto pr-0.5">
+            {listMode === 'all'
+              ? outlineList.map((f) => {
+                  const kind = is3d
+                    ? modelFootprintKind(f as ModelFootprint)
+                    : footprintKind(f as VillaFootprint)
+                  const active = selectedSet.has(f.id) || f.id === activeId
                   return (
                     <button
-                      key={z.id}
+                      key={f.id}
                       type="button"
-                      onClick={() => selectParent(z.id)}
+                      onClick={(e) => selectOutline(f.id, e.shiftKey || e.metaKey || e.ctrlKey)}
                       className={cn(
                         'flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-xs',
                         active
-                          ? 'border-amber-400/50 bg-amber-500/20'
+                          ? 'border-emerald-400/50 bg-emerald-500/20'
                           : 'border-transparent bg-white/5 hover:bg-white/10',
                       )}
                     >
-                      <span
-                        className={cn(
-                          'size-2 shrink-0 rounded-full',
-                          isMarked ? 'bg-emerald-400' : 'bg-white/25',
-                        )}
-                      />
+                      <span className="size-2 shrink-0 rounded-full bg-emerald-400" />
                       <span className="min-w-0 flex-1">
-                        <span className="block font-bold text-white">
-                          {z.code} · {z.name}
-                        </span>
+                        <span className="block font-bold text-white">{f.label ?? f.id}</span>
                         <span className="block truncate text-[10px] text-white/45">
-                          Parent zone · {z.overallProgress}%
+                          {kind === 'parent' ? 'Parent' : 'Plot'} · {f.section ?? f.id}
                         </span>
                       </span>
                     </button>
                   )
                 })
-              : villaList.map((v) => {
-                  const id = villaRowKey(v)
-                  const isMarked = marked.has(id)
-                  const active = id === activeId && activeKind === 'villa'
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => selectVilla(id)}
-                      className={cn(
-                        'flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-xs',
-                        active
-                          ? 'border-sky-400/50 bg-sky-500/20'
-                          : 'border-transparent bg-white/5 hover:bg-white/10',
-                      )}
-                    >
-                      <span
+              : listMode === 'parent'
+                ? parentList.map((z) => {
+                    const isMarked = marked.has(z.id)
+                    const active = selectedSet.has(z.id) || (z.id === activeId && activeKind === 'parent')
+                    return (
+                      <button
+                        key={z.id}
+                        type="button"
+                        onClick={(e) => selectParent(z.id, e.shiftKey || e.metaKey || e.ctrlKey)}
                         className={cn(
-                          'size-2 shrink-0 rounded-full',
-                          isMarked ? 'bg-emerald-400' : 'bg-white/25',
+                          'flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-xs',
+                          active
+                            ? 'border-amber-400/50 bg-amber-500/20'
+                            : 'border-transparent bg-white/5 hover:bg-white/10',
                         )}
-                      />
-                      <span className="min-w-0 flex-1">
-                        <span className="block font-bold text-white">{v.wing}</span>
-                        <span className="block truncate text-[10px] text-white/45">
-                          {v.section} · {v.actualPct}% · {v.status || '—'}
+                      >
+                        <span
+                          className={cn(
+                            'size-2 shrink-0 rounded-full',
+                            isMarked ? 'bg-emerald-400' : 'bg-white/25',
+                          )}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-bold text-white">
+                            {z.code} · {z.name}
+                          </span>
+                          <span className="block truncate text-[10px] text-white/45">
+                            Parent zone · {z.overallProgress}%
+                          </span>
                         </span>
-                      </span>
-                    </button>
-                  )
-                })}
+                      </button>
+                    )
+                  })
+                : villaList.map((v) => {
+                    const id = villaRowKey(v)
+                    const isMarked = marked.has(id)
+                    const active = selectedSet.has(id) || (id === activeId && activeKind === 'villa')
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={(e) => selectVilla(id, e.shiftKey || e.metaKey || e.ctrlKey)}
+                        className={cn(
+                          'flex w-full items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-xs',
+                          active
+                            ? 'border-sky-400/50 bg-sky-500/20'
+                            : 'border-transparent bg-white/5 hover:bg-white/10',
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            'size-2 shrink-0 rounded-full',
+                            isMarked ? 'bg-emerald-400' : 'bg-white/25',
+                          )}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-bold text-white">{v.wing}</span>
+                          <span className="block truncate text-[10px] text-white/45">
+                            {v.section} · {v.actualPct}% · {v.status || '—'}
+                          </span>
+                        </span>
+                      </button>
+                    )
+                  })}
+            {listMode === 'all' && !outlineList.length ? (
+              <p className="text-[11px] text-white/50">No outlines match this filter.</p>
+            ) : null}
             {listMode === 'parent' && !parentList.length ? (
               <p className="text-[11px] text-white/50">No zones in this project.</p>
             ) : null}
@@ -612,105 +982,144 @@ export function VillaTraceEditor({
           </div>
 
           <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              className="inline-flex items-center justify-center gap-1 rounded-lg bg-white/10 px-2 py-2 text-[11px] font-semibold hover:bg-white/15"
-              onClick={() => setDraft((d) => d.slice(0, -1))}
-            >
-              <Undo2 className="size-3.5" /> Undo pt
-            </button>
-            <button
-              type="button"
-              className="inline-flex items-center justify-center gap-1 rounded-lg bg-white/10 px-2 py-2 text-[11px] font-semibold hover:bg-white/15"
-              onClick={() => setDraft([])}
-            >
-              <Trash2 className="size-3.5" /> Clear draft
-            </button>
-            {activeFp ? (
-              <button
-                type="button"
-                className="col-span-2 inline-flex items-center justify-center gap-1 rounded-lg bg-rose-500/80 px-2 py-2 text-[11px] font-semibold hover:bg-rose-500"
-                onClick={() => {
-                  if (!projectId || !activeId) return
-                  if (is3d) {
-                    const next = modelZones.filter((f) => f.id !== activeId)
-                    saveModelFootprintsLocal(projectId, next, modelRef)
-                    setModelZones(next)
-                    setStatus(`Removed ${activeId} from 3D store`)
-                    return
-                  }
-                  const next = footprints.filter((f) => f.id !== activeId)
-                  saveVillaFootprintsLocal(projectId, next, orthoRef)
-                  setFootprints(next)
-                  setStatus(`Removed ${activeId} from 2D store`)
-                }}
-              >
-                <Trash2 className="size-3.5" /> Remove outline
-              </button>
+            {!moveTool ? (
+              <>
+                <button
+                  type="button"
+                  className="inline-flex items-center justify-center gap-1 rounded-lg bg-white/10 px-2 py-2 text-[11px] font-semibold hover:bg-white/15"
+                  onClick={() => setDraft((d) => d.slice(0, -1))}
+                >
+                  <Undo2 className="size-3.5" /> Undo pt
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex items-center justify-center gap-1 rounded-lg bg-white/10 px-2 py-2 text-[11px] font-semibold hover:bg-white/15"
+                  onClick={() => setDraft([])}
+                >
+                  <Trash2 className="size-3.5" /> Clear draft
+                </button>
+              </>
             ) : null}
-          </div>
-
-          <div className="flex flex-col gap-1.5 border-t border-white/10 pt-2">
             <button
               type="button"
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-3 py-2 text-sm font-bold text-white hover:bg-sky-400"
+              className="inline-flex items-center justify-center gap-1 rounded-lg bg-rose-500/80 px-2 py-2 text-[11px] font-semibold hover:bg-rose-500 disabled:opacity-40"
+              disabled={!selectedIds.length && !activeFp}
+              onClick={deleteSelected}
+            >
+              <Trash2 className="size-3.5" /> Delete
+              {selectedIds.length > 1 ? ` (${selectedIds.length})` : ''}
+            </button>
+            <button
+              type="button"
+              className="inline-flex items-center justify-center gap-1 rounded-lg bg-sky-500 px-2 py-2 text-[11px] font-bold text-white hover:bg-sky-400"
               onClick={save}
             >
-              <Save className="size-3.5" /> Save {is3d ? '3D JSON' : '2D JSON'}
+              <Save className="size-3.5" /> Save {is3d ? '3D' : '2D'}
             </button>
-            {status ? <p className="text-[10px] leading-snug text-emerald-300/90">{status}</p> : null}
           </div>
+          {status ? <p className="text-[10px] leading-snug text-emerald-300/90">{status}</p> : null}
         </aside>
 
-        <div className="relative min-h-[320px] min-w-0 flex-1 overflow-hidden rounded-xl border border-white/10">
+        <div className="relative min-h-[240px] min-w-0 flex-1 overflow-hidden rounded-xl border border-white/10">
           {is3d && modelUrl ? (
             <SitePlan3DZoneView
               modelUrl={modelUrl}
               orthoUrl={imageSrc}
               projectId={projectId}
-              label={`Mark 3D · ${
-                activeKind === 'parent'
-                  ? (activeParent?.name ?? (activeId || 'pick parent'))
-                  : (activeVilla?.wing ?? (activeId || 'pick villa'))
-              }`}
+              label={`Mark 3D · ${selectedIds.length ? `${selectedIds.length} selected` : 'move or draw'}`}
               className="absolute inset-0"
               worldZones={worldOverlayZones}
               draftWorldPoints={draft}
-              onWorldClick={onWorldClick}
-              pickMode
+              onWorldClick={moveTool ? undefined : onWorldClick}
+              onWorldSelect={applySelection}
+              onWorldTranslate={translateSelected3d}
+              onWorldTranslateEnd={finishMove}
+              selectedIds={selectedIds}
+              pickMode={!moveTool}
+              moveMode={moveTool}
+              skipGate
             />
           ) : (
             <OrthoZoneMap
               imageSrc={imageSrc}
-              label={`Mark · ${
-                activeKind === 'parent'
-                  ? (activeParent?.name ?? (activeId || 'pick parent'))
-                  : (activeVilla?.wing ?? (activeId || 'pick villa'))
-              }`}
+              label={`Mark · ${selectedIds.length ? `${selectedIds.length} selected` : moveTool ? 'move zones' : 'draw'}`}
               className="absolute inset-0"
               frame="contain"
               zones={overlayZones}
               draftPoints={draft}
-              onMapClick={onMapClick}
-              pickMode
+              onMapClick={moveTool ? undefined : onMapClick}
+              pickMode={!moveTool}
+              moveMode={moveTool}
+              skipGate
+              selectedIds={selectedIds}
+              onSelectZone={applySelection}
+              onTranslateSelected={translateSelected2d}
+              onTranslateEnd={finishMove}
+              onVertexMove={moveVertex2d}
+              onVertexEnd={finishMove}
             />
           )}
           <div className="pointer-events-none absolute bottom-3 left-3 z-20 rounded-md bg-slate-950/75 px-2.5 py-1.5 text-[11px] font-semibold text-white/90">
-            {is3d ? '3D' : '2D'} · {activeKind === 'parent' ? 'Parent' : 'Villa'} ·{' '}
-            {activeKind === 'parent'
-              ? (activeParent?.name ?? (activeId || '—'))
-              : (activeVilla?.wing ?? (activeId || '—'))}{' '}
-            · {mode} · {draft.length} pt
-            {draft.length === 1 ? '' : 's'}
-            {activeVilla ? ` · Excel ${activeVilla.actualPct}%` : ''}
+            {is3d ? '3D' : '2D'} · {moveTool ? 'Move' : 'Draw'} ·{' '}
+            {selectedIds.length
+              ? `${selectedIds.length} selected`
+              : activeKind === 'parent'
+                ? (activeParent?.name ?? (activeId || '—'))
+                : (activeVilla?.wing ?? (activeId || '—'))}{' '}
+            {!moveTool ? `· ${mode} · ${draft.length} pt${draft.length === 1 ? '' : 's'}` : ''}
           </div>
           {!is3d ? (
             <div className="pointer-events-none absolute top-3 right-3 z-20 rounded-md bg-slate-950/75 px-2.5 py-1.5 text-[10px] text-white/80">
-              Scroll zoom · drag to pan · tap to place
+              {moveTool
+                ? 'Scroll zoom · drag pan · tap select · Ctrl+Z undo'
+                : 'Scroll zoom · drag to pan · tap to place'}
             </div>
           ) : null}
         </div>
       </div>
+
+      {closePrompt ? (
+        <div className="absolute inset-0 z-[100] flex items-center justify-center bg-slate-950/70 p-4">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="unsaved-zones-title"
+            aria-describedby="unsaved-zones-copy"
+            className="w-full max-w-md rounded-xl border border-white/15 bg-slate-900 p-4 shadow-2xl"
+          >
+            <p id="unsaved-zones-title" className="font-display text-sm font-bold text-white">
+              Unsaved zone changes
+            </p>
+            <p id="unsaved-zones-copy" className="mt-2 text-[12px] leading-relaxed text-white/75">
+              There are unsaved changes. If you close without saving, these changes will not be saved
+              and your progress will be lost.
+            </p>
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                className="rounded-lg bg-white/10 px-3 py-2 text-[11px] font-semibold hover:bg-white/15"
+                onClick={() => setClosePrompt(false)}
+              >
+                Keep editing
+              </button>
+              <button
+                type="button"
+                className="rounded-lg bg-rose-500/90 px-3 py-2 text-[11px] font-semibold hover:bg-rose-500"
+                onClick={discardAndClose}
+              >
+                Close without saving
+              </button>
+              <button
+                type="button"
+                className="rounded-lg bg-sky-500 px-3 py-2 text-[11px] font-bold text-white hover:bg-sky-400"
+                onClick={saveAndClose}
+              >
+                Save and close
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

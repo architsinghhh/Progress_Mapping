@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Panel } from '@/shared/ui/Panel'
 import { useAppStore } from '@/store/appStore'
-import { cn, formatProgressPct } from '@/shared/lib/utils'
+import { cn, formatProgressPct, SCHEDULE_COLORS } from '@/shared/lib/utils'
 import { missionFactor, scaleZoneForMission } from '@/shared/lib/missionScale'
 import {
   isExcelStatusSnapshotMission,
@@ -35,15 +35,15 @@ import { WorkRemarkField } from '@/shared/ui/WorkRemarkField'
 import { zoneRemarkKey } from '@/shared/lib/workRemarks'
 import { lockBodyScroll, unlockBodyScroll } from '@/shared/lib/bodyScrollLock'
 import {
-  PARENT_ZONE_COLORS,
-  VILLA_COLORS,
+  excelRowForFootprint,
   findVillaAtPoint,
   footprintKind,
   loadVillaFootprints,
   polygonCentroid,
-  villaRowKey,
   type VillaFootprint,
 } from '@/features/site-plan/villaFootprints'
+import { buildFootprintStatuses } from '@/features/comparison/ppmZones'
+import { PpmZoneStatusLegend } from '@/features/comparison/PpmZoneOverlay'
 import {
   MODEL_PARENT_COLORS,
   MODEL_VILLA_COLORS,
@@ -135,6 +135,7 @@ export function SitePlanPanel() {
   const showZones = useAppStore((s) => s.activeLayers.includes('zoning'))
   const toggleLayer = useAppStore((s) => s.toggleLayer)
   const excelVillas = useAppStore((s) => s.excelVillas)
+  const excelPackages = useAppStore((s) => s.excelPackages)
   const zonesFromExcel = useAppStore((s) => s.zonesFromExcel)
 
   const hasCapture = Boolean(project?.hasSiteCapture)
@@ -198,7 +199,7 @@ export function SitePlanPanel() {
     (planView === '3d'
       ? modelFootprintKind(selectedFootprint as ModelFootprint) === 'villa'
       : footprintKind(selectedFootprint as VillaFootprint) === 'villa')
-      ? excelVillas.find((v) => villaRowKey(v) === selectedVillaId)
+      ? excelRowForFootprint(selectedVillaId ?? '', excelVillas)
       : null
   const selectedVilla = selectedVillaRaw
     ? excelSnapDate
@@ -237,6 +238,12 @@ export function SitePlanPanel() {
     }
   }, [orthoFullscreen, setOrthoFullscreen])
 
+  useEffect(() => {
+    if (!villaTraceOpen) return
+    lockBodyScroll()
+    return () => unlockBodyScroll()
+  }, [villaTraceOpen])
+
   const factor = missionFactor(activeMissionIndex, missions.length)
   const scaledZones = zonesFromExcel
     ? excelSnapDate
@@ -269,23 +276,32 @@ export function SitePlanPanel() {
   const selectedZone = scaledZones.find((z) => z.id === selectedZoneId)
   const fpFor = (id: string) => footprints.find((f) => f.zoneId === id)
 
+  const footprintStatuses = useMemo(
+    () =>
+      buildFootprintStatuses(
+        villaFootprints,
+        excelVillas,
+        excelPackages,
+        zones,
+        excelSnapDate,
+      ),
+    [villaFootprints, excelVillas, excelPackages, zones, excelSnapDate],
+  )
+
   const zoneLayers: OrthoZoneLayer[] = useMemo(() => {
     if (!showZones) return []
     if (villaMode) {
-      let villaIdx = 0
-      let parentIdx = 0
       return villaFootprints.map((v) => {
         const kind = footprintKind(v)
-        const color =
-          kind === 'parent'
-            ? PARENT_ZONE_COLORS[parentIdx++ % PARENT_ZONE_COLORS.length]!
-            : VILLA_COLORS[villaIdx++ % VILLA_COLORS.length]!
+        const status = footprintStatuses.get(v.id)
+        const color = status ? SCHEDULE_COLORS[status] : '#64748b'
         return {
           id: v.id,
           color,
           chunks: v.ring.length >= 3 ? [v.ring] : [],
           active: v.id === selectedVillaId,
-          label: v.label ?? v.id,
+          label:
+            kind === 'parent' || v.id === selectedVillaId ? (v.label ?? v.id) : undefined,
           labelAt: v.labelAt ?? polygonCentroid(v.ring),
           variant: kind,
         }
@@ -313,6 +329,7 @@ export function SitePlanPanel() {
     showZones,
     villaMode,
     villaFootprints,
+    footprintStatuses,
     selectedVillaId,
     canTraceZones,
     scaledZones,
@@ -507,6 +524,11 @@ export function SitePlanPanel() {
         )}
       >
         <div className="absolute inset-0">{mapBody}</div>
+        {villaMode && showZones && !show3d ? (
+          <div className="pointer-events-none absolute bottom-2 left-2 z-20 rounded-md bg-white/90 px-2 py-1 shadow-sm backdrop-blur-sm">
+            <PpmZoneStatusLegend />
+          </div>
+        ) : null}
 
         <AnimatePresence>
           {showNoZonesToast && (
@@ -575,7 +597,7 @@ export function SitePlanPanel() {
         {selectedVilla ? (
           <div className="mb-2 shrink-0 rounded-xl border border-sky-200 bg-sky-50/80 px-3 py-2.5">
             <p className="text-[10px] font-bold tracking-wide text-sky-700 uppercase">
-              Villa {selectedVilla.wing}
+              {selectedVilla.unitKind === 'amenity' ? 'Amenity' : 'Villa'} {selectedVilla.wing}
             </p>
             <p className="mt-0.5 text-[12px] font-semibold text-slate-800">{selectedVilla.section}</p>
             <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
@@ -583,6 +605,14 @@ export function SitePlanPanel() {
               <span className="font-bold text-slate-800">{selectedVilla.actualPct}%</span>
               <span className="text-slate-500">Status</span>
               <span className="font-semibold text-slate-800">{selectedVilla.status || '—'}</span>
+              {selectedVilla.areaSqm != null ? (
+                <>
+                  <span className="text-slate-500">Area</span>
+                  <span className="font-semibold text-slate-800">
+                    {selectedVilla.areaSqm.toLocaleString()} sq.m
+                  </span>
+                </>
+              ) : null}
               {excelSnapDate &&
               selectedVilla.committedAsOf &&
               excelSnapDate.slice(0, 10) === selectedVilla.committedAsOf &&
@@ -722,16 +752,21 @@ export function SitePlanPanel() {
           imageSrc={surveyOrthoSrc}
         />
       )}
-      {villaMode && (latestOrthoUrl(project?.id) ?? surveyOrthoSrc) ? (
-        <VillaTraceEditor
-          open={villaTraceOpen}
-          onClose={() => setVillaTraceOpen(false)}
-          imageSrc={(latestOrthoUrl(project?.id) ?? surveyOrthoSrc)!}
-          orthoRef="01-12-2026_TBSR_clipped_ortho_withoutbackground.png"
-          modelUrl={siteGlb?.url ?? null}
-          modelRef={siteGlb?.id}
-        />
-      ) : null}
+      {villaMode &&
+      (latestOrthoUrl(project?.id) ?? surveyOrthoSrc) &&
+      typeof document !== 'undefined'
+        ? createPortal(
+            <VillaTraceEditor
+              open={villaTraceOpen}
+              onClose={() => setVillaTraceOpen(false)}
+              imageSrc={(latestOrthoUrl(project?.id) ?? surveyOrthoSrc)!}
+              orthoRef="01-12-2026_TBSR_clipped_ortho_withoutbackground.png"
+              modelUrl={siteGlb?.url ?? null}
+              modelRef={siteGlb?.id}
+            />,
+            document.body,
+          )
+        : null}
 
       {typeof document !== 'undefined' &&
         createPortal(
@@ -797,14 +832,21 @@ export function SitePlanPanel() {
                         onWorldTap={onModelTap}
                       />
                     ) : surveyOrthoSrc ? (
-                      <OrthoZoneMap
-                        imageSrc={surveyOrthoSrc}
-                        label={mission?.label ?? ''}
-                        zones={zoneLayers}
-                        frame="contain"
-                        className="absolute inset-0"
-                        onMapTap={villaMode ? onOrthoTap : undefined}
-                      />
+                      <>
+                        <OrthoZoneMap
+                          imageSrc={surveyOrthoSrc}
+                          label={mission?.label ?? ''}
+                          zones={zoneLayers}
+                          frame="contain"
+                          className="absolute inset-0"
+                          onMapTap={villaMode ? onOrthoTap : undefined}
+                        />
+                        {villaMode && showZones ? (
+                          <div className="pointer-events-none absolute bottom-2 left-2 z-20 rounded-md bg-white/90 px-2 py-1 shadow-sm backdrop-blur-sm">
+                            <PpmZoneStatusLegend />
+                          </div>
+                        ) : null}
+                      </>
                     ) : hasCapture ? (
                       <OrthoZoneMap
                         stageId={orthoStageId}

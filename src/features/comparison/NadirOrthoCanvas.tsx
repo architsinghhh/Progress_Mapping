@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { createGltfLoader } from '@/features/model3d/createGltfLoader'
 import { cn } from '@/shared/lib/utils'
+import { declutterViewerLabels } from '@/shared/lib/viewerLabels'
 import { driveModelUrlForStage, fetchModelIndex } from '@/features/model3d/modelSource'
 import type { Point2 } from '@/features/site-plan/zoneFootprints'
 import {
@@ -358,7 +359,12 @@ function NadirOrthoCanvasInner({
           y: (-p.y * 0.5 + 0.5) * h,
         })
       }
-      setLabels(next)
+      setLabels(
+        declutterViewerLabels(
+          next,
+          zonesRef.current.filter((z) => z.active).map((z) => z.id),
+        ),
+      )
     }
 
     const fitNadir = (object: THREE.Object3D) => {

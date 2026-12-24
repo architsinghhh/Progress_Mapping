@@ -4,9 +4,11 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
 } from 'react'
 import { MousePointerClick } from 'lucide-react'
@@ -85,6 +87,65 @@ export function ViewerInteractionGate({
   const [active, setActive] = useState(() => getActiveViewerId() === id)
   const [hint, setHint] = useState(false)
   const hintTimer = useRef<number | null>(null)
+  const [surface, setSurface] = useState<{
+    top: number
+    center: number
+    width: number
+    bottom: number
+  } | null>(null)
+
+  useLayoutEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+
+    const measure = () => {
+      const el = root.querySelector<HTMLElement>('[data-viewer-surface]')
+      if (!el) {
+        setSurface((prev) => (prev ? null : prev))
+        return
+      }
+      const rootBox = root.getBoundingClientRect()
+      const box = el.getBoundingClientRect()
+      const next = {
+        top: box.top - rootBox.top,
+        center: box.left - rootBox.left + box.width / 2,
+        width: box.width,
+        bottom: rootBox.bottom - box.bottom,
+      }
+      setSurface((prev) => {
+        if (
+          prev &&
+          Math.abs(prev.top - next.top) < 0.5 &&
+          Math.abs(prev.center - next.center) < 0.5 &&
+          Math.abs(prev.width - next.width) < 0.5 &&
+          Math.abs(prev.bottom - next.bottom) < 0.5
+        ) {
+          return prev
+        }
+        return next
+      })
+    }
+
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(root)
+    const watchSurface = () => {
+      const surfaceEl = root.querySelector('[data-viewer-surface]')
+      if (surfaceEl) observer.observe(surfaceEl)
+    }
+    watchSurface()
+    const mutations = new MutationObserver(() => {
+      watchSurface()
+      measure()
+    })
+    mutations.observe(root, { childList: true, subtree: true })
+    window.addEventListener('resize', measure)
+    return () => {
+      observer.disconnect()
+      mutations.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [])
 
   useEffect(() => {
     return subscribeActiveViewer((next) => setActive(next === id))
@@ -183,6 +244,16 @@ export function ViewerInteractionGate({
         )}
         data-viewer-active={active ? 'true' : 'false'}
         data-lenis-prevent={active ? true : undefined}
+        style={
+          surface
+            ? ({
+                '--viewer-surface-top': `${surface.top}px`,
+                '--viewer-surface-center': `${surface.center}px`,
+                '--viewer-surface-width': `${surface.width}px`,
+                '--viewer-surface-bottom': `${surface.bottom}px`,
+              } as CSSProperties)
+            : undefined
+        }
         onDoubleClick={(e) => {
           e.preventDefault()
           e.stopPropagation()

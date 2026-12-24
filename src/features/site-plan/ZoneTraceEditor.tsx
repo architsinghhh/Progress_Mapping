@@ -243,6 +243,7 @@ export function ZoneTraceEditor({
             draftPoints={activeChunk}
             onMapClick={onMapClick}
             pickMode
+            skipGate
           />
           <div className="pointer-events-none absolute bottom-3 left-3 z-20 rounded-md bg-slate-950/75 px-2.5 py-1.5 text-[11px] font-semibold text-white/90">
             {activeZone?.code} {activeZone?.name} · chunk #{activeChunkIdx + 1} · {activeChunk.length}{' '}

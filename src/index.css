@@ -1473,13 +1473,21 @@ button.portfolio-stat:focus-visible {
 
 .viewer-interaction {
   isolation: isolate;
+  container-type: inline-size;
+  container-name: viewer;
 }
 
 .viewer-interaction__badge {
   position: absolute;
-  z-index: 25;
-  top: 0.55rem;
-  right: 0.55rem;
+  z-index: 22;
+  top: calc(var(--viewer-surface-top, 0px) + 0.55rem);
+  left: var(--viewer-surface-center, 50%);
+  right: auto;
+  transform: translateX(-50%);
+  max-width: min(46%, 17rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   pointer-events: none;
   border-radius: 999px;
   border: 1px solid rgba(148, 163, 184, 0.35);
@@ -1490,6 +1498,18 @@ button.portfolio-stat:focus-visible {
   letter-spacing: 0.02em;
   color: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(8px);
+}
+
+/* Narrow viewers keep the corner date chips on the first row. */
+@container viewer (max-width: 640px) {
+  .viewer-interaction__badge {
+    top: calc(var(--viewer-surface-top, 0px) + 2.35rem);
+    max-width: calc(var(--viewer-surface-width, 100%) - 1.1rem);
+  }
+
+  .viewer-interaction [data-ppm-zone-name] {
+    top: 4.2rem;
+  }
 }
 
 .viewer-interaction__badge.is-live {
@@ -1513,8 +1533,8 @@ button.portfolio-stat:focus-visible {
 .viewer-interaction__hint {
   position: absolute;
   z-index: 30;
-  left: 50%;
-  bottom: 0.85rem;
+  left: var(--viewer-surface-center, 50%);
+  bottom: calc(var(--viewer-surface-bottom, 0px) + 0.85rem);
   display: flex;
   align-items: center;
   gap: 0.45rem;
@@ -3352,8 +3372,6 @@ button.portfolio-stat:focus-visible {
   .viewer-interaction__badge {
     font-size: 0.55rem;
     padding: 0.22rem 0.5rem;
-    top: 0.4rem;
-    right: 0.4rem;
   }
 
   .model3d-frame--tall {

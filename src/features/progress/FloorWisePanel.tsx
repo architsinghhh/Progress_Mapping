@@ -374,6 +374,9 @@ export function FloorWisePanel() {
                 <thead>
                   <tr>
                     <th scope="col">Villa</th>
+                    {zoneVillas.some((v) => v.areaSqm != null) ? (
+                      <th scope="col">Area (sq.m)</th>
+                    ) : null}
                     <th scope="col">{showCommitted ? 'Work % (C / A)' : 'Actual %'}</th>
                     <th scope="col">Status</th>
                     <th scope="col">Start (C → A)</th>
@@ -400,6 +403,11 @@ export function FloorWisePanel() {
                           <span className="floor-table__floor-name">{v.wing}</span>
                           <span className="floor-table__floor-idx">{v.section}</span>
                         </td>
+                        {zoneVillas.some((row) => row.areaSqm != null) ? (
+                          <td className="text-[11px] tabular-nums text-slate-700">
+                            {v.areaSqm != null ? v.areaSqm.toLocaleString() : '—'}
+                          </td>
+                        ) : null}
                         <td className="floor-table__progress">
                           <div className="floor-table__progress-row">
                             <span className={cn('floor-table__work', `is-${work.tone}`)}>
@@ -473,6 +481,11 @@ export function FloorWisePanel() {
                     {selectedVilla.actualPct}%
                   </span>
                 </div>
+                {selectedVilla.areaSqm != null ? (
+                  <p>
+                    Area: <strong>{selectedVilla.areaSqm.toLocaleString()}</strong> sq.m
+                  </p>
+                ) : null}
                 <p>
                   Status:{' '}
                   <span className="font-semibold">{selectedVilla.status}</span>
