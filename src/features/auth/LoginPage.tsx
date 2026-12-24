@@ -1,7 +1,7 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { AnimatePresence, motion } from 'framer-motion'
-import { KeyRound, Mail, Phone, Sparkles, X } from 'lucide-react'
+import { motion } from 'framer-motion'
+import { Mail, Phone } from 'lucide-react'
 import { AjnhawkLogo } from '@/shared/ui/AjnhawkLogo'
 import {
   AJNHAWK_CONTACT_EMAIL,
@@ -11,9 +11,6 @@ import {
   AJNHAWK_TAGLINE,
 } from '@/shared/lib/branding'
 import { useAuth } from '@/features/auth/AuthContext'
-
-const DEMO_USER = 'ajnhawk'
-const DEMO_PASS = 'ajnhawk'
 
 const ease = [0.22, 1, 0.36, 1] as const
 
@@ -27,14 +24,6 @@ export function LoginPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [showDemoToast, setShowDemoToast] = useState(false)
-  const [fieldsLit, setFieldsLit] = useState(false)
-
-  useEffect(() => {
-    const show = window.setTimeout(() => setShowDemoToast(true), 700)
-    return () => window.clearTimeout(show)
-  }, [])
-
   if (!loading && user) {
     return <Navigate to={from} replace />
   }
@@ -51,14 +40,6 @@ export function LoginPage() {
     } finally {
       setBusy(false)
     }
-  }
-
-  const fillDemo = () => {
-    setIdOrEmail(DEMO_USER)
-    setPassword(DEMO_PASS)
-    setShowDemoToast(false)
-    setFieldsLit(true)
-    window.setTimeout(() => setFieldsLit(false), 1400)
   }
 
   return (
@@ -109,7 +90,7 @@ export function LoginPage() {
           </div>
 
           <form
-            className={`login-form${fieldsLit ? ' is-demo-filled' : ''}`}
+            className="login-form"
             onSubmit={(e) => void onSubmit(e)}
           >
             <label className="auth-field">
@@ -175,61 +156,6 @@ export function LoginPage() {
         </motion.section>
       </div>
 
-      <AnimatePresence>
-        {showDemoToast ? (
-          <motion.aside
-            className="login-demo-toast"
-            role="status"
-            aria-live="polite"
-            aria-label="Demo login credentials"
-            initial={{ opacity: 0, y: 28, x: 8 }}
-            animate={{ opacity: 1, y: 0, x: 0 }}
-            exit={{ opacity: 0, y: 16, x: 8 }}
-            transition={{ duration: 0.4, ease }}
-          >
-            <div className="login-demo-toast__glow" aria-hidden />
-            <div className="login-demo-toast__icon" aria-hidden>
-              <KeyRound className="size-4" />
-            </div>
-            <div className="login-demo-toast__body">
-              <p className="login-demo-toast__title">Demo access</p>
-              <p className="login-demo-toast__lead">Suryam · The Sage + By the Waters</p>
-              <dl className="login-demo-toast__creds">
-                <div className="login-demo-toast__row">
-                  <dt>Username</dt>
-                  <dd>
-                    <code>{DEMO_USER}</code>
-                  </dd>
-                </div>
-                <div className="login-demo-toast__row">
-                  <dt>Password</dt>
-                  <dd>
-                    <code>{DEMO_PASS}</code>
-                  </dd>
-                </div>
-              </dl>
-              <motion.button
-                type="button"
-                className="login-demo-toast__fill"
-                onClick={fillDemo}
-                whileHover={{ scale: 1.02 }}
-                whileTap={{ scale: 0.97 }}
-              >
-                <Sparkles className="size-3.5" aria-hidden />
-                Fill &amp; continue
-              </motion.button>
-            </div>
-            <button
-              type="button"
-              className="login-demo-toast__close"
-              aria-label="Dismiss demo credentials"
-              onClick={() => setShowDemoToast(false)}
-            >
-              <X className="size-3.5" />
-            </button>
-          </motion.aside>
-        ) : null}
-      </AnimatePresence>
     </div>
   )
 }

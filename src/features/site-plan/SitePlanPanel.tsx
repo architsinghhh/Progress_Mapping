@@ -14,7 +14,12 @@ import { Maximize2, PenLine, X } from 'lucide-react'
 import { OrthoZoneMap, type OrthoZoneLayer } from '@/features/site-plan/OrthoZoneMap'
 import { SitePlan3DZoneView } from '@/features/site-plan/SitePlan3DZoneView'
 import { MockSitePlanMap } from '@/features/site-plan/MockSitePlanMap'
-import { localGlbAssetForDate, localGlbAssetsForProject } from '@/features/model3d/modelSource'
+import {
+  localGlbAssetDate,
+  localGlbAssetForDate,
+  localGlbAssetsForProject,
+  missionIndexForDate,
+} from '@/features/model3d/modelSource'
 import { UnitJumpLinks } from '@/features/progress/UnitJumpLinks'
 import {
   hasSurveyOrthos,
@@ -128,6 +133,7 @@ export function SitePlanPanel() {
   const selectedZoneId = useAppStore((s) => s.selectedZoneId)
   const selectZone = useAppStore((s) => s.selectZone)
   const activeMissionIndex = useAppStore((s) => s.activeMissionIndex)
+  const setMissionIndex = useAppStore((s) => s.setMissionIndex)
   const missions = useAppStore((s) => s.missions)
   const pulseCriticalPath = useAppStore((s) => s.pulseCriticalPath)
   const whatIfActive = useAppStore((s) => s.whatIfActive)
@@ -351,6 +357,10 @@ export function SitePlanPanel() {
     if (!villaMode) return
     const hit = findVillaAtPoint(villaFootprints, uv)
     if (hit) {
+      if (selectedVillaId === hit.id) {
+        selectFootprint(null)
+        return
+      }
       selectFootprint(hit.id)
       if (footprintKind(hit) === 'parent') {
         void selectZone(hit.id)
@@ -384,6 +394,10 @@ export function SitePlanPanel() {
   const onModelTap = (xz: Point2) => {
     const hit = findModelAtPoint(modelFootprints, xz)
     if (hit) {
+      if (selectedVillaId === hit.id) {
+        selectFootprint(null)
+        return
+      }
       selectFootprint(hit.id)
       if (modelFootprintKind(hit) === 'parent') {
         void selectZone(hit.id)
@@ -495,7 +509,13 @@ export function SitePlanPanel() {
             <select
               className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-semibold text-slate-800 outline-none focus:border-sky-400"
               value={siteGlb?.id ?? ''}
-              onChange={(e) => setSiteGlbId(e.target.value)}
+              onChange={(e) => {
+                const nextId = e.target.value
+                setSiteGlbId(nextId)
+                const asset = siteGlbAssets.find((a) => a.id === nextId)
+                const day = asset ? localGlbAssetDate(asset) : null
+                if (day) setMissionIndex(missionIndexForDate(missions, day))
+              }}
               aria-label="Home 3D model date"
             >
               {siteGlbAssets.map((a) => (
@@ -701,6 +721,10 @@ export function SitePlanPanel() {
                 <button
                   type="button"
                   onClick={() => {
+                    if (selectedVillaId === zone.id) {
+                      selectFootprint(null)
+                      return
+                    }
                     if (!showZones) toggleLayer('zoning')
                     void selectZone(zone.id)
                     selectFootprint(zone.id)

@@ -136,6 +136,9 @@ export function DashboardPage() {
   const exitToPortfolio = useAppStore((s) => s.exitToPortfolio)
   const workspaceTab = useAppStore((s) => s.workspaceTab)
   const project = useAppStore((s) => s.project)
+  const selectedFootprintId = useAppStore((s) => s.selectedFootprintId)
+  const selectFootprint = useAppStore((s) => s.selectFootprint)
+  const orthoFullscreen = useAppStore((s) => s.orthoFullscreen)
   const { user, bypass } = useAuth()
 
   useEffect(() => {
@@ -155,6 +158,20 @@ export function DashboardPage() {
     exitToPortfolio()
     navigate('/', { replace: true })
   }, [project, projectId, user, bypass, exitToPortfolio, navigate])
+
+  useEffect(() => {
+    if (!selectedFootprintId) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || orthoFullscreen) return
+      const target = e.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA')) {
+        return
+      }
+      selectFootprint(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selectedFootprintId, selectFootprint, orthoFullscreen])
 
   return (
     <AnimatePresence mode="wait">

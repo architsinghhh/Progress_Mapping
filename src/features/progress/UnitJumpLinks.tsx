@@ -18,14 +18,14 @@ export function UnitJumpLinks({
         <>
           <button
             type="button"
-            className="layer-chip"
+            className="unit-jump-btn"
             onClick={() => openUnitOnPpm(unitId, 'ortho', { compareFromSurvey: true })}
           >
             View on ortho
           </button>
           <button
             type="button"
-            className="layer-chip"
+            className="unit-jump-btn"
             onClick={() => openUnitOnPpm(unitId, '3d')}
           >
             View in 3D

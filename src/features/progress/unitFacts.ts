@@ -253,7 +253,16 @@ export function resolveUnitFacts(opts: {
       delayLabel: delayLabel(row, delayed),
       delayed,
       behind,
-      trail: trailForRow(row, thenDay, nowDay),
+      trail: useCompareDates
+        ? trailForRow(row, thenDay, nowDay).filter((step) => {
+            if (step.mark) return true
+            if (!step.iso || !thenDay || !nowDay) return false
+            const day = step.iso.slice(0, 10)
+            const lo = thenDay <= nowDay ? thenDay : nowDay
+            const hi = thenDay <= nowDay ? nowDay : thenDay
+            return day >= lo && day <= hi
+          })
+        : trailForRow(row, thenDay, nowDay),
       thenPct,
       nowPct,
       thenNote: noteForDate(row.statusNotes, thenDay),

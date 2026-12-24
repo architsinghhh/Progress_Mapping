@@ -3539,6 +3539,43 @@ button.portfolio-stat:focus-visible {
   background: #eff6ff;
 }
 
+.unit-jump-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #1e293b;
+  background: #0f172a;
+  color: #fff;
+  border-radius: 0.5rem;
+  padding: 0.38rem 0.7rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.16);
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+
+.unit-jump-btn:hover {
+  background: #1d4ed8;
+  border-color: #1d4ed8;
+}
+
+.unit-jump-btn:active {
+  transform: translateY(1px);
+}
+
+.floor-table thead th.is-sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+.floor-table thead th.is-sortable:hover,
+.floor-table thead th.is-sorted {
+  color: #334155;
+}
+
 .layer-chip--logout:hover {
   border-color: rgba(220, 38, 38, 0.4);
   color: #b91c1c;
@@ -4464,6 +4501,51 @@ button.schedule-legend__item.is-active {
   background: #f8fafc;
   border-bottom: 1px solid rgba(148, 163, 184, 0.28);
   white-space: nowrap;
+}
+
+.floor-table-sort-hint {
+  margin: 0 0 0.45rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.floor-table thead th.is-sortable {
+  padding: 0.4rem 0.45rem;
+}
+
+.floor-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #334155;
+  border-radius: 0.4rem;
+  padding: 0.28rem 0.45rem;
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.floor-table thead th.is-sortable:hover .floor-sort-btn {
+  border-color: #1d4ed8;
+  background: #eff6ff;
+  color: #1e40af;
+}
+
+.floor-table thead th.is-sorted .floor-sort-btn {
+  border-color: #1e293b;
+  background: #0f172a;
+  color: #fff;
+}
+
+.floor-sort-btn__mark {
+  font-size: 0.72rem;
+  line-height: 1;
+  letter-spacing: 0;
 }
 
 .floor-table tbody td {

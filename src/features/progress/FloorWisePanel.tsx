@@ -30,6 +30,15 @@ import {
 
 type FloorFilter = 'working' | 'done' | 'all'
 type VillaFilter = 'delayed' | 'active' | 'completed' | 'all'
+type VillaSortKey = 'wing' | 'area' | 'pct' | 'status' | 'start' | 'possession'
+
+function compareText(a: string, b: string) {
+  return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' })
+}
+
+function dateKey(actual?: string, committed?: string) {
+  return actual || committed || ''
+}
 
 function floorDisplayName(floor: number) {
   if (floor === 1) return 'Ground Floor'
@@ -148,6 +157,10 @@ export function FloorWisePanel() {
   const [wingId, setWingId] = useState<string | null>(null)
   const [floorFilter, setFloorFilter] = useState<FloorFilter>('working')
   const [villaFilter, setVillaFilter] = useState<VillaFilter>('all')
+  const [villaSort, setVillaSort] = useState<{ key: VillaSortKey; dir: 'asc' | 'desc' }>({
+    key: 'pct',
+    dir: 'desc',
+  })
   const selectedWing = selectedFootprintId
   const tableWrapRef = useRef<HTMLDivElement>(null)
 
@@ -204,9 +217,34 @@ export function FloorWisePanel() {
 
   const sortedVillas = useMemo(() => {
     const list = [...zoneVillas]
-    list.sort((a, b) => b.actualPct - a.actualPct)
+    const dir = villaSort.dir === 'asc' ? 1 : -1
+    list.sort((a, b) => {
+      let cmp = 0
+      if (villaSort.key === 'wing') cmp = compareText(a.wing, b.wing)
+      else if (villaSort.key === 'area') cmp = (a.areaSqm ?? -1) - (b.areaSqm ?? -1)
+      else if (villaSort.key === 'pct') cmp = a.actualPct - b.actualPct
+      else if (villaSort.key === 'status') cmp = compareText(a.status, b.status)
+      else if (villaSort.key === 'start') {
+        cmp = compareText(dateKey(a.startActual, a.startCommitted), dateKey(b.startActual, b.startCommitted))
+      } else {
+        cmp = compareText(
+          dateKey(a.possessionActual, a.possessionCommitted),
+          dateKey(b.possessionActual, b.possessionCommitted),
+        )
+      }
+      return cmp * dir || compareText(a.wing, b.wing)
+    })
     return list
-  }, [zoneVillas])
+  }, [zoneVillas, villaSort])
+
+  const toggleVillaSort = (key: VillaSortKey) => {
+    setVillaSort((cur) =>
+      cur.key === key ? { key, dir: cur.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' },
+    )
+  }
+
+  const sortMark = (key: VillaSortKey) =>
+    villaSort.key === key ? (villaSort.dir === 'asc' ? '↑' : '↓') : '↕'
 
   const committedAsOf = zoneVillas.find((v) => v.committedAsOf)?.committedAsOf
   const showCommitted = Boolean(
@@ -309,6 +347,10 @@ export function FloorWisePanel() {
               key={z.id}
               type="button"
               onClick={() => {
+                if (selectedFootprintId === z.id) {
+                  selectFootprint(null)
+                  return
+                }
                 void selectZone(z.id)
                 selectFootprint(z.id)
               }}
@@ -372,7 +414,9 @@ export function FloorWisePanel() {
                         ? 'border-slate-800 bg-slate-800 text-white'
                         : 'border-slate-200 bg-white text-slate-600',
                     )}
-                    onClick={() => selectFootprint(item.wing)}
+                    onClick={() =>
+                      selectFootprint(selectedFootprintId === item.wing ? null : item.wing)
+                    }
                   >
                     {item.wing}
                   </button>
@@ -415,18 +459,97 @@ export function FloorWisePanel() {
               </div>
             </div>
 
+            <p className="floor-table-sort-hint">Click a column heading to sort. Click again to reverse.</p>
             <div ref={tableWrapRef} className="floor-table-wrap scrollbar-thin">
               <table className="floor-table">
                 <thead>
                   <tr>
-                    <th scope="col">Villa</th>
+                    <th
+                      scope="col"
+                      className={cn('is-sortable', villaSort.key === 'wing' && 'is-sorted')}
+                      aria-sort={villaSort.key === 'wing' ? (villaSort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                      onClick={() => toggleVillaSort('wing')}
+                    >
+                      <span className="floor-sort-btn">
+                        Villa
+                        <span className="floor-sort-btn__mark" aria-hidden>
+                          {sortMark('wing')}
+                        </span>
+                      </span>
+                    </th>
                     {zoneVillas.some((v) => v.areaSqm != null) ? (
-                      <th scope="col">Area (sq.m)</th>
+                      <th
+                        scope="col"
+                        className={cn('is-sortable', villaSort.key === 'area' && 'is-sorted')}
+                        aria-sort={villaSort.key === 'area' ? (villaSort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                        onClick={() => toggleVillaSort('area')}
+                      >
+                        <span className="floor-sort-btn">
+                          Area (sq.m)
+                          <span className="floor-sort-btn__mark" aria-hidden>
+                            {sortMark('area')}
+                          </span>
+                        </span>
+                      </th>
                     ) : null}
-                    <th scope="col">{showCommitted ? 'Work % (C / A)' : 'Actual %'}</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Start (C → A)</th>
-                    <th scope="col">Possession (C → A)</th>
+                    <th
+                      scope="col"
+                      className={cn('is-sortable', villaSort.key === 'pct' && 'is-sorted')}
+                      aria-sort={villaSort.key === 'pct' ? (villaSort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                      onClick={() => toggleVillaSort('pct')}
+                    >
+                      <span className="floor-sort-btn">
+                        {showCommitted ? 'Work % (C / A)' : 'Actual %'}
+                        <span className="floor-sort-btn__mark" aria-hidden>
+                          {sortMark('pct')}
+                        </span>
+                      </span>
+                    </th>
+                    <th
+                      scope="col"
+                      className={cn('is-sortable', villaSort.key === 'status' && 'is-sorted')}
+                      aria-sort={villaSort.key === 'status' ? (villaSort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                      onClick={() => toggleVillaSort('status')}
+                    >
+                      <span className="floor-sort-btn">
+                        Status
+                        <span className="floor-sort-btn__mark" aria-hidden>
+                          {sortMark('status')}
+                        </span>
+                      </span>
+                    </th>
+                    <th
+                      scope="col"
+                      className={cn('is-sortable', villaSort.key === 'start' && 'is-sorted')}
+                      aria-sort={villaSort.key === 'start' ? (villaSort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+                      onClick={() => toggleVillaSort('start')}
+                    >
+                      <span className="floor-sort-btn">
+                        Start (C → A)
+                        <span className="floor-sort-btn__mark" aria-hidden>
+                          {sortMark('start')}
+                        </span>
+                      </span>
+                    </th>
+                    <th
+                      scope="col"
+                      className={cn('is-sortable', villaSort.key === 'possession' && 'is-sorted')}
+                      aria-sort={
+                        villaSort.key === 'possession'
+                          ? villaSort.dir === 'asc'
+                            ? 'ascending'
+                            : 'descending'
+                          : 'none'
+                      }
+                      onClick={() => toggleVillaSort('possession')}
+                    >
+                      <span className="floor-sort-btn">
+                        Possession (C → A)
+                        <span className="floor-sort-btn__mark" aria-hidden>
+                          {sortMark('possession')}
+                        </span>
+                      </span>
+                    </th>
                     <th scope="col">Actual time (mo)</th>
                     <th scope="col">Time to delivery (mo)</th>
                     <th scope="col">Delayed %</th>

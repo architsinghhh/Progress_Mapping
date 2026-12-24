@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { SiteModelCanvas } from '@/features/model3d/SiteModelCanvas'
 import {
+  localGlbAssetDate,
   localGlbAssetForDate,
   localGlbAssetsForProject,
+  missionIndexForDate,
   type LocalGlbAsset,
 } from '@/features/model3d/modelSource'
 import { useAppStore } from '@/store/appStore'
@@ -34,6 +36,7 @@ function LocalGlbViewerInner({
   const assets = useMemo(() => localGlbAssetsForProject(projectId), [projectId])
   const missions = useAppStore((s) => s.missions)
   const activeMissionIndex = useAppStore((s) => s.activeMissionIndex)
+  const setMissionIndex = useAppStore((s) => s.setMissionIndex)
   const timelineDate = missions[activeMissionIndex]?.date
   const timelineAsset = followTimeline ? localGlbAssetForDate(assets, timelineDate) : undefined
   const [assetId, setAssetId] = useState(timelineAsset?.id ?? assets[0]?.id ?? '')
@@ -130,7 +133,13 @@ function LocalGlbViewerInner({
                   : 'border-slate-200 bg-white text-slate-800 focus:border-indigo-400',
               )}
               value={active.id}
-              onChange={(e) => setAssetId(e.target.value)}
+              onChange={(e) => {
+                const nextId = e.target.value
+                setAssetId(nextId)
+                const asset = assets.find((a) => a.id === nextId)
+                const day = asset ? localGlbAssetDate(asset) : null
+                if (day) setMissionIndex(missionIndexForDate(missions, day))
+              }}
             >
               {assets.map((a) => (
                 <option key={a.id} value={a.id}>

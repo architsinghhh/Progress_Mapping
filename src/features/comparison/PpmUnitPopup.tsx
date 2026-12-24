@@ -8,7 +8,7 @@ export function PpmUnitPopup() {
   const ppmPopupOpen = useAppStore((s) => s.ppmPopupOpen)
   const setPpmPopupOpen = useAppStore((s) => s.setPpmPopupOpen)
   const openUnitOnProgress = useAppStore((s) => s.openUnitOnProgress)
-  const facts = useUnitFacts(selectedFootprintId, false)
+  const facts = useUnitFacts(selectedFootprintId, true)
 
   if (!ppmPopupOpen || !selectedFootprintId || !facts) return null
 

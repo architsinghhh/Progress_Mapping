@@ -457,7 +457,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   selectFootprint: (id) => {
-    set({ selectedFootprintId: id })
+    set({ selectedFootprintId: id, ppmPopupOpen: id ? get().ppmPopupOpen : false })
     if (!id) return
     const zoneId = zoneIdForUnit(id, get().excelVillas, get().zones)
     if (zoneId && zoneId !== get().selectedZoneId) void get().selectZone(zoneId)

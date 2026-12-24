@@ -76,6 +76,23 @@ export function localGlbAssetDate(asset: LocalGlbAsset): string | null {
   return `${m[1]}-${m[2]}-${m[3]}`
 }
 
+/** Mission index for a model date: exact match, else latest mission on or before that date. */
+export function missionIndexForDate(
+  missions: { date: string }[],
+  day: string | null | undefined,
+): number {
+  if (!missions.length) return 0
+  if (!day) return missions.length - 1
+  const target = day.slice(0, 10)
+  const exact = missions.findIndex((m) => m.date.slice(0, 10) === target)
+  if (exact >= 0) return exact
+  let best = -1
+  for (let i = 0; i < missions.length; i++) {
+    if ((missions[i]?.date.slice(0, 10) ?? '') <= target) best = i
+  }
+  return best >= 0 ? best : 0
+}
+
 /** Latest local GLB on or before the project timeline date. */
 export function localGlbAssetForDate(
   assets: LocalGlbAsset[],

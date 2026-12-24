@@ -32,6 +32,11 @@ function usePpmZonePick() {
   const selectFootprint = useAppStore((s) => s.selectFootprint)
   const setPpmPopupOpen = useAppStore((s) => s.setPpmPopupOpen)
   const pickZone = (id: string | null) => {
+    if (id && id === selectedZoneId) {
+      selectFootprint(null)
+      setPpmPopupOpen(false)
+      return
+    }
     selectFootprint(id)
     setPpmPopupOpen(Boolean(id))
   }

@@ -57,7 +57,7 @@ export function UnitFactsCard({
             {facts.deltaPct != null ? (
               <span className={cn('ml-1.5', facts.deltaPct < 0 ? 'text-rose-700' : 'text-emerald-700')}>
                 {facts.deltaPct > 0 ? '+' : ''}
-                {facts.deltaPct} pts
+                {facts.deltaPct}%
               </span>
             ) : null}
           </p>
