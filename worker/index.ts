@@ -5,24 +5,10 @@ export type Env = {
   ASSETS: Fetcher
   MONGODB_URI: string
   JWT_SECRET: string
-  /** Set to "0" to disable built-in ajnhawk demo login. */
-  ALLOW_DEMO_LOGIN?: string
 }
 
 const COOKIE = 'pm_session'
 const COOKIE_MAX_AGE = 60 * 60 * 24 * 7
-
-/**
- * Demo-stage fallback when Atlas user insert fails / mismatches.
- * Disable later with Worker secret ALLOW_DEMO_LOGIN=0.
- */
-const DEMO_LOGIN = {
-  username: 'ajnhawk',
-  password: 'ajnhawk',
-  email: 'ajnhawk@demo.local',
-  role: 'viewer' as const,
-  builderIds: ['bld_suryam'] as string[],
-}
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -85,28 +71,19 @@ async function handleAuth(request: Request, env: Env, url: URL): Promise<Respons
     if (!id || !password) return json({ error: 'Email/ID and password are required.' }, 400)
 
     let doc: AuthUserDoc | null = null
-    try {
-      const db = await getDb(env.MONGODB_URI)
-      const users = usersCollection(db)
-      // Match email/username case-insensitively (Atlas inserts are easy to mistype).
-      const idRe = new RegExp(`^${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
-      const found = await users.findOne({
-        $or: [{ email: id }, { username: id }, { email: idRe }, { username: idRe }],
-      })
-      if (found) {
-        const salt = String(found.passwordSalt ?? '').trim()
-        const hash = String(found.passwordHash ?? '').trim()
-        if (salt && hash && (await verifyPassword(password, salt, hash))) {
-          doc = found
-        }
+    const db = await getDb(env.MONGODB_URI)
+    const users = usersCollection(db)
+    // Match email/username case-insensitively (Atlas inserts are easy to mistype).
+    const idRe = new RegExp(`^${id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')
+    const found = await users.findOne({
+      $or: [{ email: id }, { username: id }, { email: idRe }, { username: idRe }],
+    })
+    if (found) {
+      const salt = String(found.passwordSalt ?? '').trim()
+      const hash = String(found.passwordHash ?? '').trim()
+      if (salt && hash && (await verifyPassword(password, salt, hash))) {
+        doc = found
       }
-    } catch (err) {
-      console.error('[auth] mongo login lookup failed', err)
-    }
-
-    // Demo fallback — works even when Atlas user is missing or hash was pasted wrong.
-    if (!doc && demoLoginAllowed(env) && isDemoCredentials(id, password)) {
-      doc = demoUserDoc()
     }
 
     if (!doc) return json({ error: 'Invalid email/ID or password.' }, 401)
@@ -140,14 +117,11 @@ async function userFromCookie(request: Request, env: Env): Promise<AuthUserDoc |
   try {
     const db = await getDb(env.MONGODB_URI)
     const users = usersCollection(db)
-    const fromDb = await users.findOne({ email: payload.sub.toLowerCase() })
-    if (fromDb) return fromDb
+    return await users.findOne({ email: payload.sub.toLowerCase() })
   } catch (err) {
     console.error('[auth] mongo session lookup failed', err)
+    return null
   }
-
-  // Fall back to JWT claims (demo login / Atlas user deleted mid-session).
-  return userFromClaims(payload)
 }
 
 function sessionClaims(doc: AuthUserDoc): Record<string, unknown> {
@@ -156,50 +130,6 @@ function sessionClaims(doc: AuthUserDoc): Record<string, unknown> {
     username: doc.username,
     role: doc.role,
     builderIds: Array.isArray(doc.builderIds) ? doc.builderIds : [],
-  }
-}
-
-function userFromClaims(payload: Record<string, unknown>): AuthUserDoc | null {
-  const email = typeof payload.sub === 'string' ? payload.sub : ''
-  const username = typeof payload.username === 'string' ? payload.username : ''
-  const role = payload.role === 'admin' ? 'admin' : 'viewer'
-  if (!email || !username) return null
-  const builderIds = Array.isArray(payload.builderIds)
-    ? payload.builderIds.filter((x): x is string => typeof x === 'string')
-    : undefined
-  return {
-    email,
-    username,
-    passwordHash: '',
-    passwordSalt: '',
-    role,
-    builderIds,
-    createdAt: new Date(0).toISOString(),
-  }
-}
-
-function demoLoginAllowed(env: Env): boolean {
-  const flag = env.ALLOW_DEMO_LOGIN
-  if (flag == null || flag === '') return true
-  return !['0', 'false', 'no', 'off'].includes(flag.trim().toLowerCase())
-}
-
-function isDemoCredentials(id: string, password: string): boolean {
-  return (
-    (id === DEMO_LOGIN.username || id === DEMO_LOGIN.email) &&
-    password === DEMO_LOGIN.password
-  )
-}
-
-function demoUserDoc(): AuthUserDoc {
-  return {
-    email: DEMO_LOGIN.email,
-    username: DEMO_LOGIN.username,
-    passwordHash: '',
-    passwordSalt: '',
-    role: DEMO_LOGIN.role,
-    builderIds: [...DEMO_LOGIN.builderIds],
-    createdAt: new Date().toISOString(),
   }
 }
 
