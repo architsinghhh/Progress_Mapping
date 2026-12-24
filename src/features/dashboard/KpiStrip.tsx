@@ -23,6 +23,14 @@ export function KpiStrip() {
   const whatIfActive = useAppStore((s) => s.whatIfActive)
   const toggleWhatIf = useAppStore((s) => s.toggleWhatIf)
   const selectZone = useAppStore((s) => s.selectZone)
+  const selectFootprint = useAppStore((s) => s.selectFootprint)
+  const setWorkspaceTab = useAppStore((s) => s.setWorkspaceTab)
+  const openUnitOnProgress = useAppStore((s) => s.openUnitOnProgress)
+  const openZoneProgress = (id: string) => {
+    void selectZone(id)
+    selectFootprint(id)
+    setWorkspaceTab('progress')
+  }
   const zonesFromExcel = useAppStore((s) => s.zonesFromExcel)
   const excelVillas = useAppStore((s) => s.excelVillas)
   const [openPanel, setOpenPanel] = useState<OpenPanel>(null)
@@ -141,7 +149,7 @@ export function KpiStrip() {
                 <ul>
                   {behindZones.map((z) => (
                     <li key={z.id}>
-                      <button type="button" onClick={() => void selectZone(z.id)}>
+                      <button type="button" onClick={() => openZoneProgress(z.id)}>
                         <strong>
                           {z.code} · {z.name}
                         </strong>
@@ -263,6 +271,7 @@ export function KpiStrip() {
                           (zone) => zone.name.toLowerCase() === v.section.toLowerCase(),
                         )
                         if (z) void selectZone(z.id)
+                        void openUnitOnProgress(v.wing)
                       }}
                     >
                       <div className="variance-card__top">
@@ -325,6 +334,7 @@ export function KpiStrip() {
                             (zone) => zone.name.toLowerCase() === v.section.toLowerCase(),
                           )
                           if (z) void selectZone(z.id)
+                          void openUnitOnProgress(v.wing)
                         }}
                       >
                         <div className="variance-card__top">
@@ -352,7 +362,7 @@ export function KpiStrip() {
                           key={f.id}
                           type="button"
                           className="variance-card"
-                          onClick={() => void selectZone(f.zoneId)}
+                          onClick={() => openZoneProgress(f.zoneId)}
                         >
                           <div className="variance-card__top">
                             <div>

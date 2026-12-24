@@ -16,14 +16,27 @@ import {
 import { getCachedImageAspect, preloadImage, preloadImages } from '@/shared/lib/preloadImage'
 import { usePinchZoom } from '@/shared/lib/usePinchZoom'
 import { PpmZoneNameChip, PpmZoneOverlay } from '@/features/comparison/PpmZoneOverlay'
-import { clientToPixel } from '@/features/comparison/orthoViewMap'
+import { clientToPixel, transformToFitPixels } from '@/features/comparison/orthoViewMap'
 import {
+  usePpmZoneChips,
   usePpmZoneStatuses,
   useVillaFootprints,
   zoneAtPixel,
   zonesOnOrtho,
   type PpmZoneShape,
 } from '@/features/comparison/ppmZones'
+import { useAppStore } from '@/store/appStore'
+
+function usePpmZonePick() {
+  const selectedZoneId = useAppStore((s) => s.selectedFootprintId)
+  const selectFootprint = useAppStore((s) => s.selectFootprint)
+  const setPpmPopupOpen = useAppStore((s) => s.setPpmPopupOpen)
+  const pickZone = (id: string | null) => {
+    selectFootprint(id)
+    setPpmPopupOpen(Boolean(id))
+  }
+  return { selectedZoneId, pickZone }
+}
 
 const ZONE_TAP_PX = 5
 
@@ -203,7 +216,11 @@ function OrthoStillInner({
   const [imageSize, setImageSize] = useState<{ w: number; h: number } | null>(null)
   const footprints = useVillaFootprints(zonesOn ? projectId : undefined)
   const zoneStatuses = usePpmZoneStatuses(zonesOn ? footprints : null)
-  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null)
+  const zoneChips = usePpmZoneChips(zonesOn ? footprints : null)
+  const { selectedZoneId, pickZone } = usePpmZonePick()
+  const ppmZoomKey = useAppStore((s) => s.ppmZoomKey)
+  const ppmFocusMode = useAppStore((s) => s.ppmFocusMode)
+  const appliedZoom = useRef(0)
   const [local, setLocal] = useState<Transform>(identity)
   const controlled = scaleProp != null
   const scale = controlled ? scaleProp : local.scale
@@ -256,17 +273,15 @@ function OrthoStillInner({
     }
   }, [src])
 
-  const zoneShapes = zonesOn ? zonesOnOrtho(footprints, projectId, src, imageSize, zoneStatuses) : []
+  const zoneShapes = zonesOn
+    ? zonesOnOrtho(footprints, projectId, src, imageSize, zoneStatuses, zoneChips)
+    : []
   const zoneShapesRef = useRef(zoneShapes)
   zoneShapesRef.current = zoneShapes
   const imageSizeRef = useRef(imageSize)
   imageSizeRef.current = imageSize
   const zonesOnRef = useRef(zonesOn)
   zonesOnRef.current = zonesOn
-
-  useEffect(() => {
-    setSelectedZoneId(null)
-  }, [src, zonesOn])
 
   const apply = useCallback(
     (next: Transform) => {
@@ -277,6 +292,20 @@ function OrthoStillInner({
     [controlled, onTransformChange],
   )
   applyRef.current = apply
+
+  useEffect(() => {
+    if (!zonesOn || ppmFocusMode !== 'ortho' || !ppmZoomKey || appliedZoom.current === ppmZoomKey) {
+      return
+    }
+    const host = hostRef.current
+    const image = imageSize
+    const shape = zoneShapes.find((item) => item.id === selectedZoneId)
+    if (!host || !image || !shape || host.clientWidth < 2) return
+    appliedZoom.current = ppmZoomKey
+    applyRef.current(
+      transformToFitPixels(shape.pixels, host.clientWidth, host.clientHeight, image),
+    )
+  }, [zonesOn, ppmFocusMode, ppmZoomKey, imageSize, hostSize, selectedZoneId, zoneShapes])
 
   const endPan = useCallback(() => {
     panCleanupRef.current?.()
@@ -407,7 +436,7 @@ function OrthoStillInner({
         const host = hostRef.current
         const image = imageSizeRef.current
         if (!host || !image) return
-        setSelectedZoneId(
+        pickZone(
           pickZoneAt(ev.clientX, ev.clientY, host, transformRef.current, image, zoneShapesRef.current),
         )
       }
@@ -487,6 +516,7 @@ function OrthoStillInner({
         <PpmZoneNameChip
           label={zoneShape(zoneShapes, selectedZoneId)?.label ?? null}
           status={zoneShape(zoneShapes, selectedZoneId)?.status}
+          chip={zoneShape(zoneShapes, selectedZoneId)?.chip}
         />
       ) : null}
       {label ? <div className="compare-tag left-2 z-20">{label}</div> : null}
@@ -734,7 +764,11 @@ function OrthoStillSliderInner({
   const [nowSize, setNowSize] = useState<{ w: number; h: number } | null>(null)
   const footprints = useVillaFootprints(zonesOn ? projectId : undefined)
   const zoneStatuses = usePpmZoneStatuses(zonesOn ? footprints : null)
-  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null)
+  const zoneChips = usePpmZoneChips(zonesOn ? footprints : null)
+  const { selectedZoneId, pickZone } = usePpmZonePick()
+  const ppmZoomKey = useAppStore((s) => s.ppmZoomKey)
+  const ppmFocusMode = useAppStore((s) => s.ppmFocusMode)
+  const appliedZoom = useRef(0)
   const sliderDragging = useRef(false)
   const panDragging = useRef(false)
   const last = useRef({ x: 0, y: 0 })
@@ -803,8 +837,12 @@ function OrthoStillSliderInner({
     }
   }, [nowSrc])
 
-  const thenZones = zonesOn ? zonesOnOrtho(footprints, projectId, thenSrc, thenSize, zoneStatuses) : []
-  const nowZones = zonesOn ? zonesOnOrtho(footprints, projectId, nowSrc, nowSize, zoneStatuses) : []
+  const thenZones = zonesOn
+    ? zonesOnOrtho(footprints, projectId, thenSrc, thenSize, zoneStatuses, zoneChips)
+    : []
+  const nowZones = zonesOn
+    ? zonesOnOrtho(footprints, projectId, nowSrc, nowSize, zoneStatuses, zoneChips)
+    : []
   const thenZonesRef = useRef(thenZones)
   thenZonesRef.current = thenZones
   const nowZonesRef = useRef(nowZones)
@@ -817,8 +855,28 @@ function OrthoStillSliderInner({
   zonesOnRef.current = zonesOn
 
   useEffect(() => {
-    setSelectedZoneId(null)
-  }, [thenSrc, nowSrc, zonesOn])
+    if (!zonesOn || ppmFocusMode !== 'ortho' || !ppmZoomKey || appliedZoom.current === ppmZoomKey) {
+      return
+    }
+    const host = trackRef.current
+    const image = nowSize ?? thenSize
+    const shape =
+      nowZones.find((item) => item.id === selectedZoneId) ??
+      thenZones.find((item) => item.id === selectedZoneId)
+    if (!host || !image || !shape || host.clientWidth < 2) return
+    appliedZoom.current = ppmZoomKey
+    setT(transformToFitPixels(shape.pixels, host.clientWidth, host.clientHeight, image))
+  }, [
+    zonesOn,
+    ppmFocusMode,
+    ppmZoomKey,
+    nowSize,
+    thenSize,
+    hostSize,
+    selectedZoneId,
+    nowZones,
+    thenZones,
+  ])
 
   useEffect(() => {
     setNowError(false)
@@ -1016,7 +1074,7 @@ function OrthoStillSliderInner({
           const image = onThen ? thenSizeRef.current : nowSizeRef.current
           const shapes = onThen ? thenZonesRef.current : nowZonesRef.current
           if (!image) return
-          setSelectedZoneId(pickZoneAt(e.clientX, e.clientY, host, tRef.current, image, shapes))
+          pickZone(pickZoneAt(e.clientX, e.clientY, host, tRef.current, image, shapes))
         }}
         onPointerCancel={() => {
           sliderDragging.current = false
@@ -1119,6 +1177,10 @@ function OrthoStillSliderInner({
             status={
               zoneShape(nowZones, selectedZoneId)?.status ??
               zoneShape(thenZones, selectedZoneId)?.status
+            }
+            chip={
+              zoneShape(nowZones, selectedZoneId)?.chip ??
+              zoneShape(thenZones, selectedZoneId)?.chip
             }
           />
         ) : null}

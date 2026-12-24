@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { SiteModelCanvas } from '@/features/model3d/SiteModelCanvas'
 import {
+  localGlbAssetForDate,
   localGlbAssetsForProject,
   type LocalGlbAsset,
 } from '@/features/model3d/modelSource'
+import { useAppStore } from '@/store/appStore'
 import { Maximize2, Minimize2, RotateCcw, RotateCw } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { lockBodyScroll, unlockBodyScroll } from '@/shared/lib/bodyScrollLock'
@@ -17,13 +19,24 @@ type LocalGlbViewerProps = {
   projectId: string
   siteName?: string
   className?: string
+  /** Follow the project timeline date instead of a local default. */
+  followTimeline?: boolean
 }
 
 /** Local public/.glb viewer — separate from Drive stage pipeline. */
-function LocalGlbViewerInner({ projectId, siteName, className }: LocalGlbViewerProps) {
+function LocalGlbViewerInner({
+  projectId,
+  siteName,
+  className,
+  followTimeline = false,
+}: LocalGlbViewerProps) {
   const { active: viewerActive } = useViewerInteraction()
   const assets = useMemo(() => localGlbAssetsForProject(projectId), [projectId])
-  const [assetId, setAssetId] = useState(assets[0]?.id ?? '')
+  const missions = useAppStore((s) => s.missions)
+  const activeMissionIndex = useAppStore((s) => s.activeMissionIndex)
+  const timelineDate = missions[activeMissionIndex]?.date
+  const timelineAsset = followTimeline ? localGlbAssetForDate(assets, timelineDate) : undefined
+  const [assetId, setAssetId] = useState(timelineAsset?.id ?? assets[0]?.id ?? '')
   const [autoRotate, setAutoRotate] = useState(false)
   const [fitKey, setFitKey] = useState(0)
   const [fullscreen, setFullscreen] = useState(false)
@@ -32,10 +45,14 @@ function LocalGlbViewerInner({ projectId, siteName, className }: LocalGlbViewerP
   useViewerReset(resetView)
 
   useEffect(() => {
+    if (followTimeline && timelineAsset) {
+      setAssetId(timelineAsset.id)
+      return
+    }
     if (!assets.some((a) => a.id === assetId)) {
       setAssetId(assets[0]?.id ?? '')
     }
-  }, [assets, assetId])
+  }, [assets, assetId, followTimeline, timelineAsset])
 
   const active: LocalGlbAsset | undefined =
     assets.find((a) => a.id === assetId) ?? assets[0]

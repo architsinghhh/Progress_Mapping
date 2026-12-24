@@ -19,6 +19,7 @@ import {
 import { villaPctForExcelSnapshot } from '@/services/excel/excelSnapshots'
 import { packageForZone, type ParsedPackage, type ParsedVillaRow } from '@/services/excel/parseSiteWorkbook'
 import { villaScheduleStatus } from '@/services/excel/villaStatus'
+import { resolveUnitFacts, unitChipWord } from '@/features/progress/unitFacts'
 import { useAppStore } from '@/store/appStore'
 
 export type PpmZoneShape = {
@@ -27,6 +28,7 @@ export type PpmZoneShape = {
   kind: 'villa' | 'parent'
   pixels: ImagePixel[]
   status: ScheduleStatus | null
+  chip?: string | null
 }
 
 export function useVillaFootprints(projectId: string | undefined): VillaFootprintsFile | null {
@@ -136,12 +138,54 @@ export function usePpmZoneStatuses(file: VillaFootprintsFile | null): Map<string
   )
 }
 
+/** Behind / Delayed words for the PPM zone chip. */
+export function usePpmZoneChips(file: VillaFootprintsFile | null): Map<string, string> {
+  const villas = useAppStore((s) => s.excelVillas)
+  const packages = useAppStore((s) => s.excelPackages)
+  const zones = useAppStore((s) => s.zones)
+  const missions = useAppStore((s) => s.missions)
+  const activeMissionIndex = useAppStore((s) => s.activeMissionIndex)
+  const compareThenIndex = useAppStore((s) => s.compareThenIndex)
+  const compareNowIndex = useAppStore((s) => s.compareNowIndex)
+
+  return useMemo(() => {
+    const map = new Map<string, string>()
+    if (!file) return map
+    for (const footprint of file.villas) {
+      const facts = resolveUnitFacts({
+        unitId: footprint.id,
+        villas,
+        packages,
+        zones,
+        missions,
+        activeMissionIndex,
+        compareThenIndex,
+        compareNowIndex,
+        useCompareDates: true,
+      })
+      const chip = unitChipWord(facts)
+      if (chip) map.set(footprint.id, chip)
+    }
+    return map
+  }, [
+    file,
+    villas,
+    packages,
+    zones,
+    missions,
+    activeMissionIndex,
+    compareThenIndex,
+    compareNowIndex,
+  ])
+}
+
 function shapeFromFootprint(
   footprint: VillaFootprint,
   projectId: string | undefined,
   src: string | null,
   image: { w: number; h: number },
   status: ScheduleStatus | null,
+  chip?: string | null,
 ): PpmZoneShape | null {
   const verts = editableRingVertices(footprint.ring)
   if (verts.length < 3) return null
@@ -151,6 +195,7 @@ function shapeFromFootprint(
     kind: footprintKind(footprint),
     pixels: verts.map(([u, v]) => uvToOrthoPixel(projectId, src, image, u, v)),
     status,
+    chip: chip ?? null,
   }
 }
 
@@ -161,6 +206,7 @@ export function zonesOnOrtho(
   src: string | null,
   image: { w: number; h: number } | null,
   statuses?: Map<string, ScheduleStatus> | null,
+  chips?: Map<string, string> | null,
 ): PpmZoneShape[] {
   if (!file || !src || !image) return []
   const parents: PpmZoneShape[] = []
@@ -172,6 +218,7 @@ export function zonesOnOrtho(
       src,
       image,
       statuses?.get(footprint.id) ?? null,
+      chips?.get(footprint.id) ?? null,
     )
     if (!shape) continue
     if (shape.kind === 'parent') parents.push(shape)

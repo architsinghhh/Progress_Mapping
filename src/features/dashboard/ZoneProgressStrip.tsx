@@ -108,8 +108,11 @@ export function ZoneProgressStrip() {
     return s
   })
 
+  const selectFootprint = useAppStore((s) => s.selectFootprint)
+  const openUnitOnProgress = useAppStore((s) => s.openUnitOnProgress)
   const openZone = (id: string) => {
     void selectZone(id)
+    selectFootprint(id)
     setWorkspaceTab('progress')
   }
 
@@ -168,7 +171,10 @@ export function ZoneProgressStrip() {
                 <motion.button
                   key={`${v.section}-${v.wing}`}
                   type="button"
-                  onClick={() => zone && openZone(zone.id)}
+                  onClick={() => {
+                    if (zone) void selectZone(zone.id)
+                    void openUnitOnProgress(v.wing)
+                  }}
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: Math.min(0.02 * i, 0.3) }}

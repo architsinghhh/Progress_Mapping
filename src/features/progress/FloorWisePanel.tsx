@@ -18,6 +18,10 @@ import {
 import { floorRemarkKey, stageRemarkKey, zoneRemarkKey } from '@/shared/lib/workRemarks'
 import { WorkRemarkField } from '@/shared/ui/WorkRemarkField'
 import { packageForZone, villasForZone } from '@/services/excel/parseSiteWorkbook'
+import { excelRowForFootprint } from '@/features/site-plan/villaFootprints'
+import { UnitFactsCard } from '@/features/progress/UnitFactsCard'
+import { UnitJumpLinks } from '@/features/progress/UnitJumpLinks'
+import { useUnitFacts } from '@/features/progress/useUnitFacts'
 import {
   isVillaBehindSchedule,
   isVillaDelayed,
@@ -80,6 +84,8 @@ export function FloorWisePanel() {
   const zonesFromExcel = useAppStore((s) => s.zonesFromExcel)
   const excelVillas = useAppStore((s) => s.excelVillas)
   const excelPackages = useAppStore((s) => s.excelPackages)
+  const selectedFootprintId = useAppStore((s) => s.selectedFootprintId)
+  const selectFootprint = useAppStore((s) => s.selectFootprint)
 
   const zone = zones.find((z) => z.id === selectedZoneId)
   const factor = missionFactor(activeMissionIndex, missions.length)
@@ -120,8 +126,20 @@ export function FloorWisePanel() {
     () => (zone ? packageForZone(zone.name, excelPackages) : undefined),
     [zone, excelPackages],
   )
+  const zoneAmenities = useMemo(() => {
+    if (!zone) return []
+    const key = zone.name.toLowerCase()
+    return excelVillas.filter(
+      (v) =>
+        v.unitKind === 'amenity' &&
+        (v.section.toLowerCase() === key ||
+          v.section.toLowerCase().includes(key) ||
+          key.includes(v.section.toLowerCase())),
+    )
+  }, [zone, excelVillas])
   const villaMode = zoneVillas.length > 0
   const packageMode = !villaMode && Boolean(zonePackage?.tasks.length)
+  const selectedFacts = useUnitFacts(selectedFootprintId)
 
   const wings = useMemo(
     () => (scaledZone && !villaMode ? buildWingsForZone(scaledZone) : []),
@@ -130,7 +148,7 @@ export function FloorWisePanel() {
   const [wingId, setWingId] = useState<string | null>(null)
   const [floorFilter, setFloorFilter] = useState<FloorFilter>('working')
   const [villaFilter, setVillaFilter] = useState<VillaFilter>('all')
-  const [selectedWing, setSelectedWing] = useState<string | null>(null)
+  const selectedWing = selectedFootprintId
   const tableWrapRef = useRef<HTMLDivElement>(null)
 
   const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
@@ -140,7 +158,6 @@ export function FloorWisePanel() {
     setSelectedFloor(null)
     setFloorFilter('working')
     setVillaFilter('all')
-    setSelectedWing(null)
     setSelectedTaskId(null)
   }, [scaledZone?.id, wings, setSelectedFloor])
 
@@ -216,7 +233,8 @@ export function FloorWisePanel() {
   const selectedVilla =
     visibleVillas.find((v) => v.wing === selectedWing) ??
     sortedVillas.find((v) => v.wing === selectedWing) ??
-    visibleVillas[0] ??
+    zoneAmenities.find((v) => v.wing === selectedWing) ??
+    (selectedWing ? excelRowForFootprint(selectedWing, excelVillas) : undefined) ??
     null
 
   const villaStats = useMemo(() => {
@@ -273,6 +291,12 @@ export function FloorWisePanel() {
       className="min-h-0"
       bodyClassName="flex min-h-0 flex-col gap-3 p-3"
     >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[11px] text-slate-500">
+          Selection follows Home and Periodic Monitoring.
+        </p>
+        <UnitJumpLinks unitId={selectedFootprintId ?? selectedZoneId} />
+      </div>
       {/* 1) Zones */}
       <div>
         <div className="floor-nav-label">1 · Zone</div>
@@ -284,7 +308,10 @@ export function FloorWisePanel() {
             <button
               key={z.id}
               type="button"
-              onClick={() => void selectZone(z.id)}
+              onClick={() => {
+                void selectZone(z.id)
+                selectFootprint(z.id)
+              }}
               className={cn(
                 'rounded-md border px-2.5 py-1.5 text-[10px] font-bold tracking-wide uppercase transition',
                 z.id === selectedZoneId
@@ -333,6 +360,25 @@ export function FloorWisePanel() {
       {villaMode && scaledZone ? (
         <div className="floor-detail-grid">
           <div className="floor-detail-grid__main">
+            {zoneAmenities.length ? (
+              <div className="mb-2 flex flex-wrap gap-1.5">
+                {zoneAmenities.map((item) => (
+                  <button
+                    key={item.wing}
+                    type="button"
+                    className={cn(
+                      'rounded-md border px-2 py-1 text-[10px] font-semibold',
+                      selectedWing === item.wing
+                        ? 'border-slate-800 bg-slate-800 text-white'
+                        : 'border-slate-200 bg-white text-slate-600',
+                    )}
+                    onClick={() => selectFootprint(item.wing)}
+                  >
+                    {item.wing}
+                  </button>
+                ))}
+              </div>
+            ) : null}
             <div className="mb-2 flex flex-wrap items-end justify-between gap-2">
               <div>
                 <div className="floor-nav-label">2 · Villas · {scaledZone.name}</div>
@@ -397,7 +443,7 @@ export function FloorWisePanel() {
                         key={v.wing}
                         data-villa={v.wing}
                         className={cn(focused && 'is-focused')}
-                        onClick={() => setSelectedWing(focused ? null : v.wing)}
+                        onClick={() => selectFootprint(focused ? null : v.wing)}
                       >
                         <td className="floor-table__floor">
                           <span className="floor-table__floor-name">{v.wing}</span>
@@ -475,6 +521,10 @@ export function FloorWisePanel() {
             </div>
             {selectedVilla ? (
               <div className="space-y-3 text-[12px] text-slate-600">
+                {selectedFacts ? <UnitFactsCard facts={selectedFacts} /> : null}
+                {selectedFootprintId ? (
+                  <UnitJumpLinks unitId={selectedFootprintId} />
+                ) : null}
                 <div className="flex items-center justify-between gap-2">
                   <strong className="text-sm text-slate-800">{selectedVilla.wing}</strong>
                   <span className="font-display text-lg font-extrabold text-slate-900">
@@ -553,6 +603,13 @@ export function FloorWisePanel() {
                   placeholder={`Remark · ${selectedVilla.wing}`}
                   tone={villaScheduleStatus(selectedVilla) === 'behind' ? 'behind' : 'default'}
                 />
+              </div>
+            ) : selectedFacts ? (
+              <div className="space-y-3">
+                <UnitFactsCard facts={selectedFacts} />
+                {selectedFootprintId ? (
+                  <UnitJumpLinks unitId={selectedFootprintId} />
+                ) : null}
               </div>
             ) : (
               <p className="text-sm text-slate-500">Select a villa row for dates and remarks.</p>
@@ -638,6 +695,12 @@ export function FloorWisePanel() {
             <div className="floor-nav-label">
               {selectedTask ? selectedTask.label : 'Task'} · detail
             </div>
+            {scaledZone ? (
+              <div className="mb-3">
+                {selectedFacts ? <UnitFactsCard facts={selectedFacts} compact /> : null}
+                <UnitJumpLinks unitId={selectedFootprintId ?? scaledZone.id} />
+              </div>
+            ) : null}
             {selectedTask ? (
               <div className="space-y-3 text-[12px] text-slate-600">
                 <div className="flex items-center justify-between gap-2">
@@ -672,6 +735,9 @@ export function FloorWisePanel() {
                   ? `Sheet1 overall ${zone.overallProgress}% — no task breakdown in the workbook.`
                   : 'No villa or Sheet1 package rows for this zone yet.'}
               </p>
+              <div className="mt-3 flex justify-center">
+                <UnitJumpLinks unitId={selectedFootprintId ?? zone.id} />
+              </div>
             </>
           ) : (
             'Select a zone.'

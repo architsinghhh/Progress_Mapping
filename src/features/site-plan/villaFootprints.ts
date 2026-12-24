@@ -283,6 +283,10 @@ export function villaRowKey(v: ParsedVillaRow): string {
   return v.wing.trim()
 }
 
+function wingMatchKey(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, '')
+}
+
 /** Map a footprint id onto the workbook villa / amenity row. */
 export function excelRowForFootprint(
   footprintId: string,
@@ -294,7 +298,9 @@ export function excelRowForFootprint(
   if (/^S0?7$/i.test(id) || /^S0?8$/i.test(id)) {
     return villas.find((v) => /^S\s*0?7\s*\/\s*0?8$/i.test(v.wing.trim()))
   }
-  return undefined
+  const key = wingMatchKey(id)
+  if (!key) return undefined
+  return villas.find((v) => wingMatchKey(v.wing) === key)
 }
 
 /** Villa unit colors. */

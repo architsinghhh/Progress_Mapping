@@ -108,12 +108,20 @@ function ProgressTab() {
 }
 
 function PeriodicMonitoringTab() {
+  const ppmFocusMode = useAppStore((s) => s.ppmFocusMode)
+  const selectedFootprintId = useAppStore((s) => s.selectedFootprintId)
+
+  useEffect(() => {
+    if (ppmFocusMode !== '3d' || !selectedFootprintId) return
+    document.getElementById('ppm-3d')?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+  }, [ppmFocusMode, selectedFootprintId])
+
   return (
     <div className="flex flex-col gap-5">
-      <div className="min-h-[580px]">
+      <div id="ppm-compare" className="min-h-[580px]">
         <ComparisonPanel />
       </div>
-      <div className="min-h-[560px]">
+      <div id="ppm-3d" className="min-h-[560px]">
         <ModelComparePanel />
       </div>
     </div>

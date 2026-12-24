@@ -19,14 +19,10 @@ export function useTimelapsePlayback() {
   useEffect(() => {
     if (!playing || missionCount === 0) return
     const id = window.setInterval(() => {
-      const { activeMissionIndex, compareThenIndex, missions } = useAppStore.getState()
+      const { activeMissionIndex, missions } = useAppStore.getState()
       if (missions.length === 0) return
       const next = (activeMissionIndex + 1) % missions.length
-      useAppStore.setState({
-        activeMissionIndex: next,
-        compareNowIndex: next,
-        compareThenIndex: compareThenIndex >= next ? Math.max(0, next - 1) : compareThenIndex,
-      })
+      useAppStore.setState({ activeMissionIndex: next })
     }, 1600)
     return () => window.clearInterval(id)
   }, [playing, missionCount])

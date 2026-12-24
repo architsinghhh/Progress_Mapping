@@ -14,7 +14,8 @@ import { Maximize2, PenLine, X } from 'lucide-react'
 import { OrthoZoneMap, type OrthoZoneLayer } from '@/features/site-plan/OrthoZoneMap'
 import { SitePlan3DZoneView } from '@/features/site-plan/SitePlan3DZoneView'
 import { MockSitePlanMap } from '@/features/site-plan/MockSitePlanMap'
-import { localGlbAssetsForProject } from '@/features/model3d/modelSource'
+import { localGlbAssetForDate, localGlbAssetsForProject } from '@/features/model3d/modelSource'
+import { UnitJumpLinks } from '@/features/progress/UnitJumpLinks'
 import {
   hasSurveyOrthos,
   latestOrthoUrl,
@@ -148,7 +149,8 @@ export function SitePlanPanel() {
   const modelFootprints = useModelFootprints(project?.id)
   const [traceOpen, setTraceOpen] = useState(false)
   const [villaTraceOpen, setVillaTraceOpen] = useState(false)
-  const [selectedVillaId, setSelectedVillaId] = useState<string | null>(null)
+  const selectedVillaId = useAppStore((s) => s.selectedFootprintId)
+  const selectFootprint = useAppStore((s) => s.selectFootprint)
   const [toastDismissed, setToastDismissed] = useState(false)
   /** Exclusive Home display: 2D survey ortho vs orbitable site GLB (not compare/slider). */
   const [planView, setPlanView] = useState<'2d' | '3d'>('2d')
@@ -157,11 +159,17 @@ export function SitePlanPanel() {
     [project?.id],
   )
   const [siteGlbId, setSiteGlbId] = useState(siteGlbAssets[0]?.id ?? '')
+  const mission = missions[activeMissionIndex]
   useEffect(() => {
+    const matched = localGlbAssetForDate(siteGlbAssets, mission?.date)
+    if (matched) {
+      setSiteGlbId(matched.id)
+      return
+    }
     if (!siteGlbAssets.some((a) => a.id === siteGlbId)) {
       setSiteGlbId(siteGlbAssets[0]?.id ?? '')
     }
-  }, [siteGlbAssets, siteGlbId])
+  }, [siteGlbAssets, siteGlbId, mission?.date])
   const siteGlb = useMemo(
     () => siteGlbAssets.find((a) => a.id === siteGlbId) ?? siteGlbAssets[0] ?? null,
     [siteGlbAssets, siteGlbId],
@@ -171,7 +179,6 @@ export function SitePlanPanel() {
   const villasTraced =
     planView === '3d' ? modelFootprints.length > 0 : villaFootprints.length > 0
 
-  const mission = missions[activeMissionIndex]
   const orthoStageId = modelStageForMission(activeMissionIndex, mission?.modelStageId)
   /** Prefer mission-matched ortho; else latest available so Home never stays on mock when orthos exist. */
   const surveyOrthoSrc = surveyOrthos
@@ -194,13 +201,15 @@ export function SitePlanPanel() {
     planView === '3d' ? selectedModelFp : selectedOrthoFp
   const excelSnapDate =
     zonesFromExcel && isExcelStatusSnapshotMission(mission) ? mission.date : null
-  const selectedVillaRaw =
-    selectedFootprint &&
-    (planView === '3d'
-      ? modelFootprintKind(selectedFootprint as ModelFootprint) === 'villa'
-      : footprintKind(selectedFootprint as VillaFootprint) === 'villa')
-      ? excelRowForFootprint(selectedVillaId ?? '', excelVillas)
-      : null
+  const selectedVillaRaw = selectedVillaId
+    ? excelRowForFootprint(selectedVillaId, excelVillas) ??
+      (selectedFootprint &&
+      (planView === '3d'
+        ? modelFootprintKind(selectedFootprint as ModelFootprint) === 'villa'
+        : footprintKind(selectedFootprint as VillaFootprint) === 'villa')
+        ? excelRowForFootprint(selectedFootprint.label ?? selectedVillaId, excelVillas)
+        : undefined)
+    : null
   const selectedVilla = selectedVillaRaw
     ? excelSnapDate
       ? {
@@ -342,7 +351,7 @@ export function SitePlanPanel() {
     if (!villaMode) return
     const hit = findVillaAtPoint(villaFootprints, uv)
     if (hit) {
-      setSelectedVillaId(hit.id)
+      selectFootprint(hit.id)
       if (footprintKind(hit) === 'parent') {
         void selectZone(hit.id)
       }
@@ -375,7 +384,7 @@ export function SitePlanPanel() {
   const onModelTap = (xz: Point2) => {
     const hit = findModelAtPoint(modelFootprints, xz)
     if (hit) {
-      setSelectedVillaId(hit.id)
+      selectFootprint(hit.id)
       if (modelFootprintKind(hit) === 'parent') {
         void selectZone(hit.id)
       }
@@ -648,6 +657,7 @@ export function SitePlanPanel() {
             {selectedVilla.remark ? (
               <p className="mt-2 text-[11px] leading-snug text-slate-600">{selectedVilla.remark}</p>
             ) : null}
+            <UnitJumpLinks unitId={selectedVillaId ?? selectedVilla.wing} showPpm showProgress />
             <p className="mt-2 text-[9px] text-slate-400">From Excel · click another box on the map</p>
           </div>
         ) : selectedParentZone ? (
@@ -666,6 +676,9 @@ export function SitePlanPanel() {
                 <StatusBadge status={selectedParentZone.scheduleStatus} compact />
               </span>
             </div>
+            {selectedVillaId ? (
+              <UnitJumpLinks unitId={selectedVillaId} showPpm showProgress />
+            ) : null}
             <p className="mt-2 text-[9px] text-slate-400">
               Outer zone · click a villa inside for unit stats
             </p>
@@ -690,6 +703,7 @@ export function SitePlanPanel() {
                   onClick={() => {
                     if (!showZones) toggleLayer('zoning')
                     void selectZone(zone.id)
+                    selectFootprint(zone.id)
                   }}
                   className={cn(
                     'flex w-full items-start gap-2.5 rounded-xl border px-2.5 py-2 text-left transition',

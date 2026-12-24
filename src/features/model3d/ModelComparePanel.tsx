@@ -151,6 +151,7 @@ export function ModelComparePanel() {
       <LocalGlbViewer
         projectId={project.id}
         siteName={project.name}
+        followTimeline
       />
     )
   }

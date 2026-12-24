@@ -21,6 +21,7 @@ import {
 import { OrthoStillSideBySide, OrthoStillSlider } from '@/features/comparison/OrthoStillPair'
 import { OrthoMeasurePanel } from '@/features/comparison/OrthoMeasureView'
 import { PpmZoneStatusLegend } from '@/features/comparison/PpmZoneOverlay'
+import { PpmUnitPopup } from '@/features/comparison/PpmUnitPopup'
 import { modelStageForMission } from '@/entities/constructionStages'
 import type { Project } from '@/entities/types'
 import { preloadImages } from '@/shared/lib/preloadImage'
@@ -110,6 +111,7 @@ export function ComparisonPanel() {
   const compareNowIndex = useAppStore((s) => s.compareNowIndex)
   const setCompareThenIndex = useAppStore((s) => s.setCompareThenIndex)
   const setCompareNowIndex = useAppStore((s) => s.setCompareNowIndex)
+  const setComparePair = useAppStore((s) => s.setComparePair)
   const thenMission = missions[compareThenIndex]
   const nowMission = missions[compareNowIndex]
   const deltaDays = useMemo(() => {
@@ -165,19 +167,11 @@ export function ComparisonPanel() {
     const first = surveyCompareIndexes[0]!
     const last = surveyCompareIndexes[surveyCompareIndexes.length - 1]!
     if (surveyCompareIndexes.length === 1) {
-      setCompareThenIndex(first)
-      setCompareNowIndex(first)
+      setComparePair(first, first)
       return
     }
-    setCompareThenIndex(first)
-    setCompareNowIndex(last)
-  }, [
-    surveyCompareIndexes,
-    compareThenIndex,
-    compareNowIndex,
-    setCompareThenIndex,
-    setCompareNowIndex,
-  ])
+    setComparePair(first, last)
+  }, [surveyCompareIndexes, compareThenIndex, compareNowIndex, setComparePair])
   const thenDemSrc = demUrlForMission({
     projectId: project?.id,
     missionDate: thenMission?.date,
@@ -196,6 +190,17 @@ export function ComparisonPanel() {
   const [viewLayout, setViewLayout] = useState<ViewLayout>('slider')
   const [measureOpen, setMeasureOpen] = useState(false)
   const [zonesOn, setZonesOn] = useState(true)
+  const selectedFootprintId = useAppStore((s) => s.selectedFootprintId)
+  const ppmFocusMode = useAppStore((s) => s.ppmFocusMode)
+
+  useEffect(() => {
+    if (selectedFootprintId) setZonesOn(true)
+  }, [selectedFootprintId])
+
+  useEffect(() => {
+    if (ppmFocusMode !== 'ortho' || !selectedFootprintId) return
+    document.getElementById('ppm-compare')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [ppmFocusMode, selectedFootprintId])
 
   // Floor-wise lives on Progress now — bounce stale mode back to ortho
   useEffect(() => {
@@ -314,9 +319,10 @@ export function ComparisonPanel() {
           </div>
         </div>
       }
-      className="h-full"
-      bodyClassName="flex h-full min-h-0 flex-col gap-3 p-3"
+      className="relative h-full"
+      bodyClassName="relative flex h-full min-h-0 flex-col gap-3 p-3"
     >
+      <PpmUnitPopup />
       <div className="flex shrink-0 flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -407,7 +413,7 @@ export function ComparisonPanel() {
 
       {surveyMode === 'ortho' && surveyOrthos && !measureOpen ? (
         <p className="text-[11px] leading-relaxed text-slate-500">
-          {zonesOn ? 'Zones use the same colour for the same structure status. Click a zone to see its name. ' : ''}
+          {zonesOn ? 'Zones use the same colour for the same structure status. Click a zone to open its workbook milestones. ' : ''}
           Measure distance & area opens this ortho so you can pick points for length in metres, or close a polygon for area. Middle mouse button pans.
         </p>
       ) : null}

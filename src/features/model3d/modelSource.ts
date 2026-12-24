@@ -69,6 +69,30 @@ export type LocalGlbAsset = {
   notes?: string
 }
 
+/** Date encoded in a local GLB id (`sage_site_2026_11_02` → `2026-11-02`). */
+export function localGlbAssetDate(asset: LocalGlbAsset): string | null {
+  const m = asset.id.match(/(\d{4})_(\d{2})_(\d{2})$/)
+  if (!m) return null
+  return `${m[1]}-${m[2]}-${m[3]}`
+}
+
+/** Latest local GLB on or before the project timeline date. */
+export function localGlbAssetForDate(
+  assets: LocalGlbAsset[],
+  missionDate: string | undefined | null,
+): LocalGlbAsset | undefined {
+  if (!assets.length) return undefined
+  if (!missionDate) return assets[assets.length - 1] ?? assets[0]
+  const day = missionDate.slice(0, 10)
+  const dated = assets
+    .map((asset) => ({ asset, date: localGlbAssetDate(asset) }))
+    .filter((row): row is { asset: LocalGlbAsset; date: string } => Boolean(row.date))
+    .sort((a, b) => a.date.localeCompare(b.date))
+  if (!dated.length) return assets[0]
+  const onOrBefore = dated.filter((row) => row.date <= day)
+  return (onOrBefore.at(-1) ?? dated[0])?.asset
+}
+
 /** Local static GLBs per project (not the Greenfield Drive stage pipeline). */
 export function localGlbAssetsForProject(projectId: string | undefined): LocalGlbAsset[] {
   if (projectId === 'prj_sage_repose') {

@@ -18,7 +18,8 @@ import {
   type NaturalSize,
   type Transform,
 } from '@/features/comparison/orthoViewMap'
-import { usePpmZoneStatuses, useVillaFootprints, zoneAtPixel, zoneSnapCorners, zonesOnOrtho } from '@/features/comparison/ppmZones'
+import { usePpmZoneChips, usePpmZoneStatuses, useVillaFootprints, zoneAtPixel, zoneSnapCorners, zonesOnOrtho } from '@/features/comparison/ppmZones'
+import { useAppStore } from '@/store/appStore'
 import {
   calibratedToPixel,
   centreGsdM,
@@ -179,7 +180,14 @@ export function OrthoMeasureView({
   const image = useNaturalSize(src)
   const footprints = useVillaFootprints(projectId)
   const zoneStatuses = usePpmZoneStatuses(footprints)
-  const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null)
+  const zoneChips = usePpmZoneChips(footprints)
+  const selectedZoneId = useAppStore((s) => s.selectedFootprintId)
+  const selectFootprint = useAppStore((s) => s.selectFootprint)
+  const setPpmPopupOpen = useAppStore((s) => s.setPpmPopupOpen)
+  const pickZone = (id: string | null) => {
+    selectFootprint(id)
+    setPpmPopupOpen(Boolean(id))
+  }
   const hostRef = useRef<HTMLDivElement>(null)
   const [hostSize, setHostSize] = useState({ w: 0, h: 0 })
   const [transform, setTransform] = useState<Transform>(identity)
@@ -207,8 +215,8 @@ export function OrthoMeasureView({
   const nowGeoref = useMemo(() => georefForOrthoUrl(projectId, nowSrc), [projectId, nowSrc])
 
   const zoneShapes = useMemo(
-    () => zonesOnOrtho(footprints, projectId, src, image, zoneStatuses),
-    [footprints, projectId, src, image, zoneStatuses],
+    () => zonesOnOrtho(footprints, projectId, src, image, zoneStatuses, zoneChips),
+    [footprints, projectId, src, image, zoneStatuses, zoneChips],
   )
   const snapCorners = useMemo(() => zoneSnapCorners(zoneShapes), [zoneShapes])
   const zoneShapesRef = useRef(zoneShapes)
@@ -220,12 +228,7 @@ export function OrthoMeasureView({
     setHover(null)
     setSnapHint(null)
     setTransform(identity)
-    setSelectedZoneId(null)
   }, [src])
-
-  useEffect(() => {
-    if (!zonesOn) setSelectedZoneId(null)
-  }, [zonesOn])
 
   useEffect(() => {
     const host = hostRef.current
@@ -535,7 +538,7 @@ export function OrthoMeasureView({
         ) {
           if (zonesOnRef.current && pixel) {
             const hit = zoneAtPixel(zoneShapesRef.current, pixel)
-            setSelectedZoneId(hit?.id ?? null)
+            pickZone(hit?.id ?? null)
           }
           closeDraftAsPolygon()
           return
@@ -543,7 +546,7 @@ export function OrthoMeasureView({
         if (vertex) return
         if (zonesOnRef.current) {
           const hit = pixel ? zoneAtPixel(zoneShapesRef.current, pixel) : null
-          setSelectedZoneId(hit?.id ?? null)
+          pickZone(hit?.id ?? null)
         }
         if (tool === 'pan') return
         if (pixel) addPoint(pixel)
@@ -865,6 +868,7 @@ export function OrthoMeasureView({
             <PpmZoneNameChip
               label={zoneShapes.find((shape) => shape.id === selectedZoneId)?.label ?? null}
               status={zoneShapes.find((shape) => shape.id === selectedZoneId)?.status}
+              chip={zoneShapes.find((shape) => shape.id === selectedZoneId)?.chip}
             />
           ) : null}
 

@@ -66,7 +66,7 @@ export function PpmZoneOverlay({
             {active ? (
               <text
                 x={cx}
-                y={cy}
+                y={shape.chip ? cy - 7 : cy}
                 textAnchor="middle"
                 dominantBaseline="middle"
                 className="fill-slate-900"
@@ -81,6 +81,24 @@ export function PpmZoneOverlay({
                 {shape.label}
               </text>
             ) : null}
+            {active && shape.chip ? (
+              <text
+                x={cx}
+                y={cy + 9}
+                textAnchor="middle"
+                dominantBaseline="middle"
+                className="fill-rose-700"
+                style={{
+                  fontSize: 10,
+                  fontWeight: 800,
+                  paintOrder: 'stroke',
+                  stroke: '#fff',
+                  strokeWidth: 3,
+                }}
+              >
+                {shape.chip}
+              </text>
+            ) : null}
           </g>
         )
       })}
@@ -91,17 +109,20 @@ export function PpmZoneOverlay({
 export function PpmZoneNameChip({
   label,
   status,
+  chip,
 }: {
   label: string | null
   status?: ScheduleStatus | null
+  chip?: string | null
 }) {
   if (!label) return null
+  const word = chip || (status ? statusLabel(status) : null)
   return (
     <div
       className="pointer-events-none absolute left-2 top-9 z-20 rounded-md bg-slate-900/75 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur"
       data-ppm-zone-name=""
     >
-      {status ? `${label} · ${statusLabel(status)}` : label}
+      {word ? `${label} · ${word}` : label}
     </div>
   )
 }

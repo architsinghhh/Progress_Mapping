@@ -31,6 +31,8 @@ import type {
   SiteWorkbookParseResult,
 } from '@/services/excel/parseSiteWorkbook'
 import { insightUsesSurveyCompare, resolveInsightWorkspaceTab } from '@/shared/lib/insightRouting'
+import { comparePairForTimeline } from '@/features/comparison/compareDates'
+import { zoneIdForUnit } from '@/features/progress/unitFacts'
 import { loadWorkRemarks, saveWorkRemarks } from '@/shared/lib/workRemarks'
 import {
   prefetchActiveProjectHome,
@@ -39,6 +41,7 @@ import {
 
 export type WorkspaceTab = 'overview' | 'siteprep' | 'progress' | 'survey' | 'sales'
 export type ComparisonMode = 'ortho' | 'dem' | 'floor'
+export type PpmFocusMode = 'ortho' | '3d'
 
 interface AppState {
   ready: boolean
@@ -68,6 +71,12 @@ interface AppState {
   /** Sheet1 packages (lounge / club / roads / landscaping) */
   excelPackages: ParsedPackage[]
   selectedZoneId: string
+  /** Villa, amenity, landscape, or zone id shared by Home, PPM, and Construction Progress. */
+  selectedFootprintId: string | null
+  ppmPopupOpen: boolean
+  ppmFocusMode: PpmFocusMode
+  /** Bumped when PPM should zoom the ortho to the selected footprint. */
+  ppmZoomKey: number
   progress: ProgressItem[]
   missions: SurveyMission[]
   activeMissionIndex: number
@@ -103,6 +112,14 @@ interface AppState {
   openProject: (projectId: string) => Promise<void>
   exitToPortfolio: () => void
   selectZone: (id: string) => Promise<void>
+  selectFootprint: (id: string | null) => void
+  setPpmPopupOpen: (open: boolean) => void
+  openUnitOnProgress: (id: string) => Promise<void>
+  openUnitOnPpm: (
+    id: string,
+    mode: PpmFocusMode,
+    opts?: { compareFromSurvey?: boolean },
+  ) => void
   /** Re-fetch project excelSource URL and replace zones */
   reloadZonesFromExcel: () => Promise<void>
   /** User-picked workbook (any project) */
@@ -110,6 +127,8 @@ interface AppState {
   setMissionIndex: (i: number) => void
   setCompareThenIndex: (i: number) => void
   setCompareNowIndex: (i: number) => void
+  /** Survey Then/Now only. Does not move the project timeline. */
+  setComparePair: (then: number, now: number) => void
   toggleLayer: (layer: LayerType) => void
   setWorkspaceTab: (tab: WorkspaceTab) => void
   setTimelapsePlaying: (playing: boolean) => void
@@ -195,6 +214,10 @@ const emptyWorkspace = {
   excelVillas: [] as ParsedVillaRow[],
   excelPackages: [] as ParsedPackage[],
   selectedZoneId: '',
+  selectedFootprintId: null as string | null,
+  ppmPopupOpen: false,
+  ppmFocusMode: 'ortho' as PpmFocusMode,
+  ppmZoomKey: 0,
   progress: [] as ProgressItem[],
   missions: [] as SurveyMission[],
   activeMissionIndex: 0,
@@ -365,6 +388,10 @@ export const useAppStore = create<AppState>((set, get) => ({
       excelVillas: nextVillas,
       excelPackages: nextPackages,
       selectedZoneId,
+      selectedFootprintId: null,
+      ppmPopupOpen: false,
+      ppmFocusMode: 'ortho',
+      ppmZoomKey: 0,
       progress,
       missions: nextMissions,
       terrain,
@@ -429,6 +456,40 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ progress, floors, loading: false })
   },
 
+  selectFootprint: (id) => {
+    set({ selectedFootprintId: id })
+    if (!id) return
+    const zoneId = zoneIdForUnit(id, get().excelVillas, get().zones)
+    if (zoneId && zoneId !== get().selectedZoneId) void get().selectZone(zoneId)
+  },
+
+  setPpmPopupOpen: (open) => set({ ppmPopupOpen: open }),
+
+  openUnitOnProgress: async (id) => {
+    get().selectFootprint(id)
+    const zoneId = zoneIdForUnit(id, get().excelVillas, get().zones) ?? get().selectedZoneId
+    if (zoneId && zoneId !== get().selectedZoneId) await get().selectZone(zoneId)
+    set({ workspaceTab: 'progress', ppmPopupOpen: false })
+  },
+
+  openUnitOnPpm: (id, mode, opts) => {
+    get().selectFootprint(id)
+    const pair = opts?.compareFromSurvey
+      ? comparePairForTimeline(get().project?.id, get().missions, get().activeMissionIndex)
+      : null
+    set({
+      workspaceTab: 'survey',
+      comparisonMode: 'ortho',
+      selectedFootprintId: id,
+      ppmPopupOpen: true,
+      ppmFocusMode: mode,
+      ppmZoomKey: mode === 'ortho' ? get().ppmZoomKey + 1 : get().ppmZoomKey,
+      ...(pair
+        ? { compareThenIndex: pair.then, compareNowIndex: pair.now }
+        : {}),
+    })
+  },
+
   reloadZonesFromExcel: async () => {
     const project = get().project
     const projectId = get().activeProjectId
@@ -457,6 +518,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         missions: applied.missions,
         insights: applied.insights,
         selectedZoneId,
+        selectedFootprintId: null,
+        ppmPopupOpen: false,
         progress: applied.zones[0]
           ? synthesizeProgress(applied.zones[0], applied.packages)
           : [],
@@ -496,6 +559,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         missions: applied.missions,
         insights: applied.insights,
         selectedZoneId,
+        selectedFootprintId: null,
+        ppmPopupOpen: false,
         progress: applied.zones[0]
           ? synthesizeProgress(applied.zones[0], applied.packages)
           : [],
@@ -514,11 +579,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   setMissionIndex: (i) => {
-    const then = get().compareThenIndex
     set({
       activeMissionIndex: i,
-      compareNowIndex: i,
-      compareThenIndex: then >= i ? Math.max(0, i - 1) : then,
       timelapsePlaying: false,
     })
   },
@@ -526,13 +588,17 @@ export const useAppStore = create<AppState>((set, get) => ({
   setCompareThenIndex: (i) => {
     const now = get().compareNowIndex
     const nextNow = i >= now ? Math.min(get().missions.length - 1, i + 1) : now
-    set({ compareThenIndex: i, compareNowIndex: nextNow, activeMissionIndex: nextNow })
+    set({ compareThenIndex: i, compareNowIndex: nextNow })
   },
 
   setCompareNowIndex: (i) => {
     const then = get().compareThenIndex
     const nextThen = i <= then ? Math.max(0, i - 1) : then
-    set({ compareNowIndex: i, compareThenIndex: nextThen, activeMissionIndex: i })
+    set({ compareNowIndex: i, compareThenIndex: nextThen })
+  },
+
+  setComparePair: (then, now) => {
+    set({ compareThenIndex: then, compareNowIndex: now })
   },
 
   toggleLayer: (layer) => {
